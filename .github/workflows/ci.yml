@@ -8,6 +8,37 @@ permissions:
   contents: read
 
 jobs:
+  stla-model-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Download and verify sTLA+ 1.30.0
+        env:
+          STLA_URL: https://github.com/vjeux/stlaplus/releases/download/v1.30.0/stla-linux-x86_64.tar.gz
+          STLA_SHA256: 805b4d908040bd954b8ed265dfaa607c3676edc4dbc793a98dc42a725dd7d434
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/stla-linux-x86_64.tar.gz"
+          install_dir="$RUNNER_TEMP/stla-install"
+          curl --fail --location --silent --show-error "$STLA_URL" --output "$archive"
+          echo "$STLA_SHA256  $archive" | sha256sum --check
+          mkdir -p "$install_dir"
+          tar -xzf "$archive" -C "$install_dir"
+          binary="$(find "$install_dir" -type f -name stla -print -quit)"
+          test -n "$binary"
+          chmod +x "$binary"
+          echo "TLA_RB_STLA_BIN=$(realpath "$binary")" >> "$GITHUB_ENV"
+
+      - name: Check fixed and violating Stock models with sTLA
+        run: bundle exec ruby script/stla_integration.rb
+
   ruby-and-model-check:
     runs-on: ubuntu-latest
     timeout-minutes: 45

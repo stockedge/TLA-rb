@@ -50,6 +50,35 @@ class TlcTest < Minitest::Test
     end
   end
 
+  def test_selected_but_missing_stla_does_not_fall_back_to_tlc
+    model = TlaRb::Core.load(File.join(FIX, 'stock_original.json'))
+    runner = TlaRb::Tlc::Runner.new(jar_path: nil, stla_bin: File.expand_path('missing-stla'))
+    result = runner.run(model: model, work_dir: Dir.mktmpdir('tla-rb-stla-missing-'), timeout: 5)
+    refute result.complete
+    assert_equal 'stla', result.backend
+    assert_equal 'stla_binary_missing', result.diagnostics.first[:code]
+  end
+
+  def test_relative_stla_path_is_rejected_without_fallback
+    model = TlaRb::Core.load(File.join(FIX, 'stock_original.json'))
+    runner = TlaRb::Tlc::Runner.new(jar_path: nil, stla_bin: 'stla.exe')
+    result = runner.run(model: model, work_dir: Dir.mktmpdir('tla-rb-stla-relative-'), timeout: 5)
+    refute result.complete
+    assert_equal 'stla', result.backend
+    assert_equal 'stla_path_invalid', result.diagnostics.first[:code]
+  end
+
+  def test_backend_info_does_not_accept_an_unrelated_file_as_stla
+    Dir.mktmpdir('tla-rb-stla-not-binary-') do |dir|
+      file = File.join(dir, 'not-stla.txt')
+      File.write(file, 'not an sTLA+ executable')
+      info = TlaRb::Tlc::Runner.new(stla_bin: file).backend_info
+      assert_equal 'stla', info[:backend]
+      refute info[:ready]
+      assert_nil info[:version]
+    end
+  end
+
   def test_intermediate_arithmetic_overflow_is_unknown
     jar = ENV['TLA_RB_TLC_JAR']
     skip 'TLA_RB_TLC_JAR not set; real TLC integration requires the pinned jar' unless jar && File.file?(jar)

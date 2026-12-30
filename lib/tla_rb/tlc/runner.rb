@@ -6,11 +6,12 @@ require 'fileutils'
 module TlaRb
   module Tlc
     class Runner
-      RunResult = Struct.new(:graph, :started, :complete, :version, :diagnostics, :stdout, :stderr, :counts, keyword_init: true)
+      RunResult = Struct.new(:graph, :started, :complete, :version, :diagnostics, :stdout, :stderr, :counts, :backend, keyword_init: true)
 
-      def initialize(jar_path: ENV['TLA_RB_TLC_JAR'], java: 'java', emitter: Emitter.new, dump_reader: DumpReader.new)
+      def initialize(jar_path: ENV['TLA_RB_TLC_JAR'], java: 'java', stla_bin: ENV['TLA_RB_STLA_BIN'], emitter: Emitter.new, dump_reader: DumpReader.new)
         @jar_path = jar_path
         @java = java
+        @stla_bin = stla_bin
         @emitter = emitter
         @dump_reader = dump_reader
       end
@@ -19,17 +20,34 @@ module TlaRb
         @emitter.emit(model: model, out_dir: out_dir)
       end
 
-      def run(model:, work_dir:, timeout:, limits: {})
-        unless @jar_path && File.file?(@jar_path)
-          return failure('tlc_jar_missing', 'TLC jar not found; set TLA_RB_TLC_JAR', started: false)
+      def backend_info
+        if @stla_bin
+          version = stla_version
+          ready = !version.nil?
+          { backend: 'stla', executable: @stla_bin, jar: nil, version: version,
+            java_required: false, ready: ready }
+        else
+          { backend: 'tlc', executable: @java, jar: @jar_path, version: nil, java_required: true,
+            ready: !!(@jar_path && File.file?(@jar_path) && java_available?) }
         end
-        unless java_available?
-          return failure('java_missing', 'Java runtime not found', started: false)
+      end
+
+      def run(model:, work_dir:, timeout:, limits: {})
+        if @stla_bin
+          return failure('stla_path_invalid', 'TLA_RB_STLA_BIN must be an absolute path', started: false) unless absolute_path?(@stla_bin)
+          return failure('stla_binary_missing', 'sTLA+ binary not found at TLA_RB_STLA_BIN', started: false) unless File.file?(@stla_bin)
+        else
+          return failure('tlc_jar_missing', 'TLC jar not found; set TLA_RB_TLC_JAR', started: false) unless @jar_path && File.file?(@jar_path)
+          return failure('java_missing', 'Java runtime not found', started: false) unless java_available?
         end
         FileUtils.mkdir_p(work_dir)
         artifact = emit(model: model, out_dir: work_dir)
-        dump_path = File.join(work_dir, 'reached.dump')
-        argv = [@java, '-cp', @jar_path, 'tlc2.TLC', '-workers', '1', '-dump', dump_path, '-config', File.basename(artifact.cfg_path), File.basename(artifact.tla_path)]
+        dump_path = File.expand_path(File.join(work_dir, 'reached.dump'))
+        argv = if @stla_bin
+                 [@stla_bin, 'tlc', '-workers', '1', '-dump', dump_path, '-config', File.basename(artifact.cfg_path), File.basename(artifact.tla_path)]
+               else
+                 [@java, '-cp', @jar_path, 'tlc2.TLC', '-workers', '1', '-dump', dump_path, '-config', File.basename(artifact.cfg_path), File.basename(artifact.tla_path)]
+               end
         started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         stdout = +''
         stderr = +''
@@ -50,7 +68,7 @@ module TlaRb
           stdout = out_reader.value
           stderr = err_reader.value
         end
-        version = stdout[/^TLC2 Version\s+([^\r\n]+)/, 1]
+        version = stdout[/^TLC2 Version\s+([^\r\n]+)/, 1] || (@stla_bin && stla_version)
         complete = stdout.include?('Model checking completed. No error has been found.')
         unless status&.success? && complete
           return failure('tlc_incomplete', 'TLC did not complete successfully', started: true, stdout: stdout, stderr: stderr, version: version)
@@ -68,7 +86,7 @@ module TlaRb
         end
         graph = to_graph(dump, model)
         RunResult.new(graph: graph, started: true, complete: true, version: version, diagnostics: [], stdout: stdout,
-                      stderr: stderr, counts: graph.counts)
+                      stderr: stderr, counts: graph.counts, backend: backend_name)
       rescue DumpError => e
         code = e.is_a?(BoundaryError) ? 'tlc_boundary_unknown' : 'tlc_dump_invalid'
         failure(code, e.message, started: true, stdout: stdout, stderr: stderr, version: version)
@@ -124,6 +142,46 @@ module TlaRb
         false
       end
 
+      def backend_name
+        @stla_bin ? 'stla' : 'tlc'
+      end
+
+      def absolute_path?(path)
+        require 'pathname'
+        Pathname.new(path).absolute?
+      end
+
+      def stla_version
+        return nil unless @stla_bin && absolute_path?(@stla_bin) && File.file?(@stla_bin)
+        return @stla_version if defined?(@stla_version_checked) && @stla_version_checked
+        @stla_version_checked = true
+        @stla_version = nil
+        Open3.popen3(@stla_bin, '--version') do |stdin, out, err, wait_thr|
+          stdin.close
+          out_reader = Thread.new { out.read rescue '' }
+          err_reader = Thread.new { err.read rescue '' }
+          unless wait_thr.join(3)
+            begin
+              Process.kill('KILL', wait_thr.pid)
+            rescue Errno::ESRCH, Errno::ECHILD
+              nil
+            end
+            wait_thr.join
+            out_reader.join
+            err_reader.join
+            return nil
+          end
+          stdout = out_reader.value
+          err_reader.value
+          if wait_thr.value.success?
+            @stla_version = stdout.lines.map(&:strip).find { |line| line.match?(/\ARelease \d+\.\d+\.\d+ of sTLA\+:/) }
+          end
+        end
+        @stla_version
+      rescue StandardError
+        nil
+      end
+
       def terminate(pid)
         begin
           Process.kill('TERM', pid)
@@ -136,9 +194,9 @@ module TlaRb
         nil
       end
 
-      def failure(code, message, started:, stdout: '', stderr: '', version: nil)
+      def failure(code, message, started:, stdout: '', stderr: '', version: nil, backend: backend_name)
         RunResult.new(graph: nil, started: started, complete: false, version: version,
-                      diagnostics: [{ code: code, message: message }], stdout: stdout, stderr: stderr, counts: {})
+                      diagnostics: [{ code: code, message: message }], stdout: stdout, stderr: stderr, counts: {}, backend: backend)
       end
     end
   end

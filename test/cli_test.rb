@@ -7,7 +7,7 @@ require 'fileutils'
 require_relative '../lib/tla_rb'
 
 class TlaRbCliTest < Minitest::Test
-  Graph = Struct.new(:states, :edges, :violations, :complete, :counts, :version, :diagnostics, keyword_init: true)
+  Graph = Struct.new(:states, :edges, :violations, :complete, :counts, :version, :diagnostics, :backend, :started, keyword_init: true)
 
   def setup
     @tmp = Dir.mktmpdir('tla-rb-cli-test-')
@@ -65,17 +65,58 @@ class TlaRbCliTest < Minitest::Test
 
   def test_tlc_plan_does_not_construct_ruby_runner
     graph = Graph.new(states: [{ id: 1, values: { '@left' => 1 }, invariants: { 'safe?' => true } }], edges: [], violations: [], complete: true,
-                      counts: { states: 1, edges: 0, tlc_raw: 1 }, version: 'TLC test', diagnostics: [])
+                      counts: { states: 1, edges: 0, tlc_raw: 1 }, version: 'TLC test', diagnostics: [], started: true, backend: 'stla')
     ruby_calls = 0
     tlc_calls = 0
     stdout = StringIO.new
     stderr = StringIO.new
     cli = TlaRb::Cli.new(stdout: stdout, stderr: stderr,
       ruby_runner_factory: ->(_model) { ruby_calls += 1; raise 'Ruby must stay lazy in tlc plan' },
-      tlc_runner_factory: -> { tlc_calls += 1; Object.new.tap { |runner| runner.define_singleton_method(:run) { |model:, work_dir:, timeout:, limits:| graph } } })
-    code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'tlc', '--out', File.join(@tmp, 'tlc-result')])
+      tlc_runner_factory: -> { tlc_calls += 1; Object.new.tap do |runner|
+        runner.define_singleton_method(:backend_info) { { backend: 'stla', executable: '/tmp/stla', version: 'sTLA+ test', java_required: false } }
+        runner.define_singleton_method(:run) { |model:, work_dir:, timeout:, limits:| graph }
+      end })
+    code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'tlc', '--out', File.join(@tmp, 'tlc-result'), '--format', 'json'])
     assert_equal 0, code, stderr.string + stdout.string
     assert_equal 0, ruby_calls
     assert_equal 1, tlc_calls
+    result = JSON.parse(stdout.string)
+    assert_equal 'stla', result.dig('engines', 'tlc', 'backend')
+    manifest = JSON.parse(File.read(File.join(@tmp, 'tlc-result', 'manifest.json')))
+    assert_equal 'stla', manifest.fetch('backend')
+    assert_nil manifest.fetch('java_version')
+    assert_nil manifest.fetch('tlc_jar_sha256')
+  end
+
+  def test_doctor_reports_native_backend_without_java
+    stdout = StringIO.new
+    runner = Object.new
+    runner.define_singleton_method(:backend_info) do
+      { backend: 'stla', executable: '/tmp/stla', version: 'sTLA+ Release 1.30.0', java_required: false }
+    end
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: StringIO.new, tlc_runner_factory: -> { runner })
+    code = cli.run(['doctor', '--format', 'json'])
+    info = JSON.parse(stdout.string).fetch('dependencies')
+    assert_equal 0, code
+    assert_equal 'stla', info.fetch('backend')
+    assert_equal 'sTLA+ Release 1.30.0', info.fetch('backend_version')
+    assert_equal false, info.fetch('java_required')
+    assert_nil info.fetch('java')
+    assert_equal true, info.dig('ready', 'tlc')
+    assert_equal 'ready', JSON.parse(stdout.string).fetch('status')
+  end
+
+  def test_doctor_marks_invalid_backend_not_ready
+    stdout = StringIO.new
+    runner = Object.new
+    runner.define_singleton_method(:backend_info) do
+      { backend: 'stla', executable: 'relative/stla', version: nil, java_required: false, ready: false }
+    end
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: StringIO.new, tlc_runner_factory: -> { runner })
+    code = cli.run(['doctor', '--format', 'json'])
+    result = JSON.parse(stdout.string)
+    assert_equal 0, code
+    assert_equal 'not_ready', result.fetch('status')
+    assert_equal false, result.dig('dependencies', 'ready', 'tlc')
   end
 end

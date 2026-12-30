@@ -2,15 +2,15 @@
 
 First public gem version: **0.1.0**. The result JSON schema version and design-spec version are tracked independently.
 
-`tla-rb` checks small finite state machines written as a restricted subset of Ruby. The `ruby` engine executes the target Ruby in a child process; `tlc` translates the model and runs the TLC jar configured by `TLA_RB_TLC_JAR`; `dual` runs both and compares their complete state graphs.
+`tla-rb` checks small finite state machines written as a restricted subset of Ruby. The `ruby` engine executes the target Ruby in a child process; `tlc` translates the model and runs either the Java TLC jar or the native sTLA+ executable; `dual` runs both engines and compares their complete state graphs.
 
 ## Requirements
 
 - MRI Ruby 3.4.x
 - Prism 1.5 or newer in the 1.x series
-- Java 21 and a locally supplied TLA+ `tla2tools.jar` for `tlc` and `dual`
+- For `tlc` and `dual`, either Java 21 with a local TLA+ `tla2tools.jar`, or a local native sTLA+ executable
 
-The checker does not download TLC. Set `TLA_RB_TLC_JAR` to the local jar path. `tla-rb doctor --format json` reports detected versions and the jar SHA-256.
+The checker does not download either backend. By default, set `TLA_RB_TLC_JAR` to a local jar path. To use native sTLA+, download a release from the [official sTLA+ project](https://github.com/vjeux/stlaplus) and set `TLA_RB_STLA_BIN` to its absolute executable path. An explicit sTLA+ path selects that backend for `tlc` and `dual`; it does not require Java or a TLC jar and will not fall back to TLC if the executable fails. `tla-rb doctor --format json` reports the selected backend, its version and executable, and whether Java is required.
 
 ## Quick start
 
@@ -18,13 +18,32 @@ The checker does not download TLC. Set `TLA_RB_TLC_JAR` to the local jar path. `
 bundle install
 export TLA_RB_TLC_JAR=/path/to/tla2tools.jar
 bundle exec exe/tla-rb doctor
-bundle exec exe/tla-rb emit examples/stock/stock.tla.json --out build/model
-bundle exec exe/tla-rb check examples/stock/stock.tla.json --engine ruby --out build/ruby
-bundle exec exe/tla-rb check examples/stock/stock.tla.json --engine dual --out build/dual --format json
-bundle exec exe/tla-rb replay build/dual/trace.json --config examples/stock/stock.tla.json
+bundle exec exe/tla-rb emit examples/stock-fixed.tla.json --out build/model
+bundle exec exe/tla-rb check examples/stock-fixed.tla.json --engine ruby --out build/ruby
+bundle exec exe/tla-rb check examples/stock-fixed.tla.json --engine dual --out build/dual --format json
+bundle exec exe/tla-rb check examples/stock.tla.json --engine dual --out build/violation --format json
+bundle exec exe/tla-rb replay build/violation/trace.json --config examples/stock.tla.json
 ```
 
-The default engine is `ruby`. `tlc` does not load or execute the target Ruby. `dual` requires both engines to finish and match. A missing TLC jar is an error; no engine is silently substituted.
+On Linux, native sTLA+ can be selected like this:
+
+```sh
+export TLA_RB_STLA_BIN=/absolute/path/to/stla
+bundle exec exe/tla-rb doctor --format json
+bundle exec exe/tla-rb check examples/stock-fixed.tla.json --engine tlc --out build/stla
+```
+
+On Windows PowerShell, use an absolute path to the executable:
+
+```powershell
+$env:TLA_RB_STLA_BIN = (Resolve-Path 'C:\tools\stlaplus\stla.exe').Path
+bundle exec ruby exe/tla-rb doctor --format json
+bundle exec ruby exe/tla-rb check examples/stock-fixed.tla.json --engine dual --out build\dual-stla
+```
+
+The default engine is `ruby`. `tlc` does not load or execute the target Ruby. `dual` requires both engines to finish and match. When no native executable is configured, a missing TLC jar or Java runtime is an error; no engine is silently substituted.
+
+`examples/stock-fixed.tla.json` is the passing Stock model. `examples/stock.tla.json` is intentionally faulty and should produce an invariant violation.
 
 ## Input
 

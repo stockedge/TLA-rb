@@ -106,12 +106,14 @@ module TlaRb
       end
       if plan.engine == 'tlc' || plan.engine == 'dual'
         runner = @tlc_runner_factory.call
+        backend = runner.respond_to?(:backend_info) ? runner.backend_info : { backend: 'tlc', java_required: true }
+        engines[:tlc][:backend] = value(backend, :backend)
         tlc_timeout = remaining(opts[:timeout], started_at)
         if tlc_timeout <= 0
           graphs[:tlc] = Tlc::Runner::RunResult.new(
             graph: nil, started: false, complete: false, version: nil,
             diagnostics: [{ code: 'tlc_timeout_before_start', message: 'whole-run deadline expired before TLC started' }],
-            stdout: '', stderr: '', counts: nil
+            stdout: '', stderr: '', counts: nil, backend: value(backend, :backend)
           )
         else
           graphs[:tlc] = runner.run(model: model, work_dir: out_dir, timeout: tlc_timeout, limits: limits)
@@ -163,12 +165,22 @@ module TlaRb
     def doctor(args)
       opts, positional = parse_options(args, defaults: { format: 'text' }, allowed: %i[format])
       raise OptionParser::InvalidArgument, 'doctor takes no arguments' unless positional.empty?
-      jar = ENV['TLA_RB_TLC_JAR']
-      info = { ruby: RUBY_VERSION, prism: prism_version, java: java_version, tlc_jar: jar,
+      backend = @tlc_runner_factory.call.backend_info
+      jar = backend[:backend].to_s == 'tlc' ? (backend[:jar] || ENV['TLA_RB_TLC_JAR']) : nil
+      java = backend[:java_required] ? java_version : nil
+      backend_path = backend[:executable]
+      info = { ruby: RUBY_VERSION, prism: prism_version, java: java, backend: backend[:backend],
+               backend_version: backend[:version], backend_executable: backend_path,
+               backend_executable_sha256: backend_path && File.file?(backend_path) ? Digest::SHA256.file(backend_path).hexdigest : nil,
+               java_required: backend[:java_required], tlc_jar: jar,
                tlc_jar_sha256: jar && File.file?(jar) ? Digest::SHA256.file(jar).hexdigest : nil,
-               ready: { ruby: true, tlc: !!(jar && File.file?(jar)) } }
-      @stdout.puts(opts[:format] == 'json' ? JSON.generate(command: 'doctor', status: 'ready', dependencies: info) :
-        "Ruby #{info[:ruby]} / Prism #{info[:prism]}\nJava #{info[:java] || 'not found'}\nTLC jar #{info[:tlc_jar] || 'not configured'}\n")
+               ready: { ruby: true, tlc: backend.key?(:ready) ? backend[:ready] :
+                 (!!backend_path && (!backend[:java_required] || (!!jar && File.file?(jar) && !!java))) } }
+      doctor_status = info.dig(:ready, :tlc) ? 'ready' : 'not_ready'
+      @stdout.puts(opts[:format] == 'json' ? JSON.generate(command: 'doctor', status: doctor_status, dependencies: info) :
+        "Ruby #{info[:ruby]} / Prism #{info[:prism]}\nBackend #{info[:backend]} (#{info[:backend_version] || 'version unknown'})\n" +
+        (info[:java_required] ? "Java #{info[:java] || 'not found'}\nTLC jar #{info[:tlc_jar] || 'not configured'}\n" :
+          "sTLA+ executable #{info[:backend_executable]}\n"))
       0
     end
 
@@ -418,13 +430,19 @@ module TlaRb
     end
 
     def write_manifest(out_dir, model, plan, engines)
+      tlc_requested = %w[tlc dual].include?(plan.engine)
       tlc_started = value(engines[:tlc], :started) == true
-      jar = tlc_started ? ENV['TLA_RB_TLC_JAR'] : nil
+      backend = tlc_requested ? value(engines[:tlc], :backend) : nil
+      jar = tlc_requested && backend != 'stla' ? ENV['TLA_RB_TLC_JAR'] : nil
+      stla_bin = tlc_requested && backend == 'stla' ? ENV['TLA_RB_STLA_BIN'] : nil
       manifest = {
         schema_version: 3, engine: plan.engine, config_path: model.config_path,
         config_sha256: Digest::SHA256.file(model.config_path).hexdigest,
         source_path: model.source_path, source_sha256: model.source_sha256,
-        ruby_version: RUBY_VERSION, prism_version: prism_version, java_version: tlc_started ? java_version : nil,
+        ruby_version: RUBY_VERSION, prism_version: prism_version,
+        java_version: tlc_started && backend != 'stla' ? java_version : nil,
+        backend: backend,
+        stla_binary_sha256: stla_bin && File.file?(stla_bin) ? Digest::SHA256.file(stla_bin).hexdigest : nil,
         tlc_jar_sha256: jar && File.file?(jar) ? Digest::SHA256.file(jar).hexdigest : nil,
         engines: engines
       }
@@ -471,13 +489,15 @@ module TlaRb
     end
 
     def engine_record(started)
-      { started: started, complete: false, version: nil, counts: nil }
+      { started: started, backend: nil, complete: false, version: nil, counts: nil }
     end
 
     def engine_fields(graph)
-      fields = { complete: value(graph, :complete), version: value(graph, :version), counts: value(graph, :counts) }
+      fields = { complete: value(graph, :complete), version: value(graph, :version), counts: value(graph, :counts),
+                 backend: value(graph, :backend) }
       started = value(graph, :started)
       fields[:started] = started unless started.nil?
+      fields.delete(:backend) if fields[:backend].nil?
       fields
     end
 
