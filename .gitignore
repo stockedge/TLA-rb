@@ -6,3 +6,12 @@
 /docs/evidence/*/map.json
 /docs/evidence/*/reached.dump
 /docs/evidence/*/states/
+
+# Keep only the checked result, replay trace, and CLI JSON as shareable evidence.
+/docs/evidence/stock_*/*
+!/docs/evidence/stock_*/result.json
+!/docs/evidence/stock_*/trace.json
+!/docs/evidence/stock_*/command.stdout.json
+
+# Local scratch space and installed test gems.
+/work/

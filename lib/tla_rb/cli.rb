@@ -121,6 +121,10 @@ module TlaRb
       comparison = plan.engine == 'dual' ? compare_graphs(graphs[:ruby], graphs[:tlc], model) : 'not_requested'
       ruby_graph = graph_of(graphs[:ruby]) if graphs[:ruby]
       tlc_graph = graph_of(graphs[:tlc]) if graphs[:tlc]
+      observation_diagnostics = graphs.flat_map do |name, result|
+        graph_contract_diagnostics(name, graph_of(result), model)
+      end
+      comparison = 'mismatched' if plan.engine == 'dual' && !observation_diagnostics.empty?
       witness_graph = [ruby_graph, tlc_graph].compact.find { |g| !Array(value(g, :violations)).empty? }
       selected_violation = select_violation(witness_graph, model) if witness_graph
       if selected_violation && runners[:ruby]
@@ -137,7 +141,7 @@ module TlaRb
                            model: model, started_at: started_at, out_dir: out_dir, limits: limits,
                            replay: replay, selected_violation: selected_violation,
                            witness_engine: witness_graph.equal?(tlc_graph) ? 'tlc' : plan.engine,
-                           witness_graph: witness_graph)
+                           witness_graph: witness_graph, observation_diagnostics: observation_diagnostics)
       write_manifest(out_dir, model, plan, engines)
       write_trace(out_dir, model, plan, selected_violation, replay, witness_graph)
       write_engine_logs(out_dir, graphs)
@@ -204,7 +208,7 @@ module TlaRb
       result[:confirmed] ? 0 : 5
     end
 
-    def make_result(command:, plan:, graphs:, engines:, comparison:, model:, started_at:, out_dir:, limits:, replay:, selected_violation:, witness_engine:, witness_graph:)
+    def make_result(command:, plan:, graphs:, engines:, comparison:, model:, started_at:, out_dir:, limits:, replay:, selected_violation:, witness_engine:, witness_graph:, observation_diagnostics: [])
       ruby_graph = graphs[:ruby]
       tlc_graph = graphs[:tlc]
       complete = graphs.values.all? { |g| value(g, :complete) == true }
@@ -218,6 +222,8 @@ module TlaRb
                  :unknown
                elsif graphs.values.any? { |g| value(g, :status).to_s == 'unknown' } || !complete
                  :unknown
+               elsif !observation_diagnostics.empty?
+                 :mismatch
                elsif plan.engine == 'dual' && !matched
                  :mismatch
                elsif violation && plan.engine == 'tlc'
@@ -237,7 +243,7 @@ module TlaRb
         scope: { labels: model.labels.map { |l| [l.action_name, l.args] }, atomicity: 'one action per transition',
                  limits: limits }, engines: engines,
         counts: merge_counts(ruby_graph, tlc_graph).merge(violations: complete ? Array(value(witness_graph, :violations)).length : nil), elapsed_ms: ((@clock.call - started_at) * 1000).to_i,
-        artifacts: artifact_map(out_dir, model), diagnostics: diagnostics_for(graphs), witness: witness,
+        artifacts: artifact_map(out_dir, model), diagnostics: diagnostics_for(graphs) + observation_diagnostics, witness: witness,
         coverage: coverage_for(graphs, model)
       }
     end
@@ -292,7 +298,7 @@ module TlaRb
 
     def invariant_map(properties, model)
       if properties.is_a?(Array)
-        model.invariants.each_with_index.to_h { |inv, i| [inv.id.to_s, properties.fetch(i)] }
+        model.invariants.each_with_index.to_h { |inv, i| [inv.id.to_s, properties[i]] }
       else
         by_name = model.invariants.to_h { |inv| [inv.name, inv.id.to_s] }
         properties.to_h.to_h { |name, ok| [by_name.fetch(name.to_s, name.to_s), ok] }
@@ -303,7 +309,7 @@ module TlaRb
       if properties.is_a?(Array)
         action = model.actions.find { |a| a.name == value(edge, :action_name) }
         model.step_rules.each_with_index.to_h do |rule, i|
-          encoded = properties.fetch(i)
+          encoded = properties[i]
           decoded = case encoded
                     when 0 then nil
                     when 1 then true
@@ -314,8 +320,51 @@ module TlaRb
           [rule.id.to_s, rule.action_id == action&.id ? decoded : nil]
         end
       else
-        property_map(properties)
+        raw = property_map(properties)
+        normalized = model.step_rules.to_h { |rule| [rule.id.to_s, raw[rule.id.to_s]] }
+        normalized.merge(raw.reject { |key, _value| model.step_rules.any? { |rule| rule.id.to_s == key.to_s } }.transform_keys(&:to_s))
       end
+    end
+
+    def graph_contract_diagnostics(engine, graph, model)
+      return [] unless graph && value(graph, :complete) == true
+      errors = []
+      expected_invariants = model.invariants.map { |item| item.id.to_s }.sort
+      Array(value(graph, :states)).each do |state|
+        raw = value(state, :invariants)
+        map = invariant_map(raw, model)
+        unless map.keys.sort == expected_invariants && map.values.all? { |v| v == true || v == false }
+          errors << { code: 'invariant_observation_mismatch', message: "#{engine} graph has a missing or invalid invariant observation", path: nil, line: nil, column: nil }
+          break
+        end
+      end
+      expected_rules = model.step_rules.map { |item| item.id.to_s }.sort
+      Array(value(graph, :edges)).each do |edge|
+        raw = value(edge, :step_rule_values)
+        if raw.is_a?(Array)
+          unless raw.length == model.step_rules.length
+            errors << { code: 'step_rule_observation_mismatch', message: "#{engine} graph has a step-rule vector with the wrong length", path: nil, line: nil, column: nil }
+            break
+          end
+        elsif !raw.is_a?(Hash)
+          errors << { code: 'step_rule_observation_mismatch', message: "#{engine} graph has no step-rule observation vector", path: nil, line: nil, column: nil }
+          break
+        end
+        map = rule_map(raw, edge, model)
+        action = model.actions.find { |item| item.name == value(edge, :action_name) }
+        invalid = map.keys.sort != expected_rules || model.step_rules.any? do |rule|
+          item = map[rule.id.to_s]
+          applicable = rule.action_id == action&.id
+          applicable ? (item != true && item != false) : !item.nil?
+        end
+        if invalid
+          errors << { code: 'step_rule_observation_mismatch', message: "#{engine} graph has a missing, extra, or misapplied step-rule observation", path: nil, line: nil, column: nil }
+          break
+        end
+      end
+      errors
+    rescue StandardError => e
+      [{ code: 'graph_observation_mismatch', message: "#{engine} graph observations are invalid: #{e.message}", path: nil, line: nil, column: nil }]
     end
 
     def value(object, key)

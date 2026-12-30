@@ -45,6 +45,25 @@ class TlaRbFaultInjectionTest < Minitest::Test
     lines.join
   end
 
+  def two_action_model(dir)
+    source = <<~RUBY
+      class TwoActions
+        def initialize; @x = 0; end
+        def up(n); @x = n; end
+        def reset; @x = 0; end
+        def valid?; true; end
+        def grew?(before, n); @x > before; end
+      end
+    RUBY
+    path = write_model(dir, 'TwoActions', source, {
+      'state' => { '@x' => [0, 1] },
+      'actions' => { 'up' => { 'n' => [1] }, 'reset' => {} },
+      'invariants' => ['valid?'],
+      'step_rules' => [{ 'method' => 'grew?', 'action' => 'up', 'before' => ['@x'] }]
+    })
+    TlaRb::Core.load(path)
+  end
+
   # F01: swap only the TLA tag IDs. State and edge counts stay the same, while
   # the input labels attached to transitions are wrong.
   def test_f01_swapped_tla_labels_mismatch_even_when_counts_match
@@ -188,22 +207,9 @@ class TlaRbFaultInjectionTest < Minitest::Test
   def test_s05_missing_applicable_rule_observation_is_mismatch
     require_real_tlc
     Dir.mktmpdir('tla-rb-s05-') do |dir|
-      source = <<~RUBY
-        class TwoActions
-          def initialize; @x = 0; end
-          def up(n); @x = n; end
-          def reset; @x = 0; end
-          def valid?; true; end
-          def grew?(before, n); @x > before; end
-        end
-      RUBY
-      model = write_model(dir, 'TwoActions', source, {
-        'state' => { '@x' => [0, 1] },
-        'actions' => { 'up' => { 'n' => [1] }, 'reset' => {} },
-        'invariants' => ['valid?'],
-        'step_rules' => [{ 'method' => 'grew?', 'action' => 'up', 'before' => ['@x'] }]
-      })
-      code, result, err = run_dual(model, File.join(dir, 'out')) do |text, _ir|
+      model = two_action_model(dir)
+      model_path = model.config_path
+      code, result, err = run_dual(model_path, File.join(dir, 'out')) do |text, _ir|
         active = false
         text.lines.map do |line|
           active = true if line.start_with?('Apply1 ==')
@@ -214,6 +220,30 @@ class TlaRbFaultInjectionTest < Minitest::Test
       assert_equal 5, code, err + result.to_s
       assert_equal 'mismatch', result['status']
       assert_equal 'mismatched', result['comparison']
+    end
+  end
+
+  def test_s05_both_engines_cannot_silently_omit_an_applicable_rule
+    Dir.mktmpdir('tla-rb-s05-matrix-') do |dir|
+      model = two_action_model(dir)
+      label = model.labels.find { |item| item.action_name == 'up' }
+      states = [
+        TlaRb::Core::StateRecord.new(id: 0, values: { '@x' => 0 }, invariants: { 'valid?' => true }),
+        TlaRb::Core::StateRecord.new(id: 1, values: { '@x' => 1 }, invariants: { 'valid?' => true })
+      ]
+      ruby_graph = TlaRb::Core::Graph.new(
+        states: states,
+        edges: [TlaRb::Core::EdgeRecord.new(src: 0, label_id: label.id, action_name: 'up', args: [1], dst: 1, step_rule_values: {})],
+        violations: [], complete: true, counts: { states: 2, edges: 1 }, initial_state: model.initial_state
+      )
+      tlc_graph = TlaRb::Core::Graph.new(
+        states: states,
+        edges: [TlaRb::Core::EdgeRecord.new(src: 0, label_id: label.id, action_name: 'up', args: [1], dst: 1, step_rule_values: [])],
+        violations: [], complete: true, counts: { states: 2, edges: 1 }, initial_state: model.initial_state
+      )
+      cli = TlaRb::Cli.new
+      assert_equal 1, cli.send(:graph_contract_diagnostics, 'ruby', ruby_graph, model).length
+      assert_equal 1, cli.send(:graph_contract_diagnostics, 'tlc', tlc_graph, model).length
     end
   end
 
