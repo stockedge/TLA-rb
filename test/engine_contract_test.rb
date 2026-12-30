@@ -120,6 +120,7 @@ class EngineContractTest < Minitest::Test
     previous = ENV.delete('TLA_RB_TLC_JAR')
     begin
       doctor, doctor_out, = new_cli
+      doctor.define_singleton_method(:java_version) { nil }
       assert_equal 0, doctor.run(['doctor', '--format', 'json'])
       doctor_result = JSON.parse(doctor_out.string)
       assert_equal 'ready', doctor_result.fetch('status')
