@@ -176,7 +176,8 @@ module TlaRb
                tlc_jar_sha256: jar && File.file?(jar) ? Digest::SHA256.file(jar).hexdigest : nil,
                ready: { ruby: true, tlc: backend.key?(:ready) ? backend[:ready] :
                  (!!backend_path && (!backend[:java_required] || (!!jar && File.file?(jar) && !!java))) } }
-      doctor_status = info.dig(:ready, :tlc) ? 'ready' : 'not_ready'
+      selected_ready = info[:backend].to_s == 'stla' ? info.dig(:ready, :tlc) : info.dig(:ready, :ruby)
+      doctor_status = selected_ready ? 'ready' : 'not_ready'
       @stdout.puts(opts[:format] == 'json' ? JSON.generate(command: 'doctor', status: doctor_status, dependencies: info) :
         "Ruby #{info[:ruby]} / Prism #{info[:prism]}\nBackend #{info[:backend]} (#{info[:backend_version] || 'version unknown'})\n" +
         (info[:java_required] ? "Java #{info[:java] || 'not found'}\nTLC jar #{info[:tlc_jar] || 'not configured'}\n" :
