@@ -1,0 +1,1 @@
+{"version":1,"source":"initial_violation.rb","class":"InitialViolation","state":{"@x":[0]},"actions":{"stay":{}},"invariants":["safe?"]}

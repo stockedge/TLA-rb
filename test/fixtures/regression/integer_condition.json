@@ -1,0 +1,1 @@
+{"version":1,"source":"integer_condition.rb","class":"IntegerCondition","state":{"@x":[0]},"actions":{"stay":{}},"invariants":["valid?"]}

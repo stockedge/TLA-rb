@@ -1,0 +1,1 @@
+{"version":1,"source":"sequential_nested.rb","class":"SequentialNested","state":{"@left":[0,1,2],"@right":[0,1,2]},"actions":{"move":{"n":[1,2]}},"invariants":["valid?"]}

@@ -1,0 +1,1 @@
+{"version":1,"source":"delayed_violation.rb","class":"DelayedViolation","state":{"@x":[0,1,2,3]},"actions":{"advance":{"n":[1,2,3]}},"invariants":["safe?"]}

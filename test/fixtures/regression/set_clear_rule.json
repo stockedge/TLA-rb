@@ -1,0 +1,1 @@
+{"version":1,"source":"set_clear_rule.rb","class":"SetClearRule","state":{"@on":[false,true]},"actions":{"set":{},"clear":{}},"invariants":["valid?"],"step_rules":[{"method":"clear_requires_on?","action":"clear","before":["@on"]}]}

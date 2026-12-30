@@ -1,0 +1,1 @@
+{"version":1,"source":"argument_sensitive_rule.rb","class":"ArgumentSensitiveRule","state":{"@x":[0]},"actions":{"stay":{"n":[1,2]}},"invariants":["valid?"],"step_rules":[{"method":"reject_two?","action":"stay","before":["@x"]}]}

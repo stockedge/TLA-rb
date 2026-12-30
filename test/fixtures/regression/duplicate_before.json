@@ -1,0 +1,1 @@
+{"version":1,"source":"step_rule_increase.rb","class":"StepRuleIncrease","state":{"@left":[0,1,2]},"actions":{"take":{"n":[1]}},"invariants":["nonnegative?"],"step_rules":[{"method":"never_grows?","action":"take","before":["@left","@left"]}]}

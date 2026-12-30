@@ -1,0 +1,1 @@
+{"version":1,"source":"self_rule_violation.rb","class":"SelfRuleViolation","state":{"@x":[0]},"actions":{"stay":{}},"invariants":["valid?"],"step_rules":[{"method":"no_stay?","action":"stay","before":["@x"]}]}

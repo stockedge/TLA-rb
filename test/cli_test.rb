@@ -1,0 +1,81 @@
+# frozen_string_literal: true
+
+require 'minitest/autorun'
+require 'stringio'
+require 'tmpdir'
+require 'fileutils'
+require_relative '../lib/tla_rb'
+
+class TlaRbCliTest < Minitest::Test
+  Graph = Struct.new(:states, :edges, :violations, :complete, :counts, :version, :diagnostics, keyword_init: true)
+
+  def setup
+    @tmp = Dir.mktmpdir('tla-rb-cli-test-')
+    File.write(File.join(@tmp, 'stock.rb'), <<~RUBY)
+      class Stock
+        def initialize
+          @left = 1
+        end
+        def take(n)
+          @left = @left - n
+        end
+        def safe?
+          @left >= 0
+        end
+      end
+    RUBY
+    File.write(File.join(@tmp, 'stock.tla.json'), JSON.generate(
+      version: 1, source: 'stock.rb', class: 'Stock', state: { '@left' => [0, 1] },
+      actions: { 'take' => { 'n' => [1] } }, invariants: ['safe?']
+    ))
+  end
+
+  def teardown
+    FileUtils.remove_entry(@tmp)
+  end
+
+  def test_plan_is_immutable_and_rejects_unknown_engines
+    plan = TlaRb::ExecutionPlan.new('ruby')
+    assert_equal 'ruby', plan.engine
+    assert plan.frozen?
+    assert_raises(TlaRb::Invalid) { TlaRb::ExecutionPlan.new('auto') }
+  end
+
+  def test_ruby_plan_never_constructs_tlc_runner
+    graph = Graph.new(states: [{ id: 1, values: { '@left' => 1 }, invariants: { 'safe?' => true } }], edges: [], violations: [], complete: true,
+                      counts: { states: 1, edges: 0, tlc_raw: nil }, version: 'test', diagnostics: [])
+    ruby_calls = 0
+    tlc_calls = 0
+    stdout = StringIO.new
+    stderr = StringIO.new
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: stderr,
+      ruby_runner_factory: ->(_model) { ruby_calls += 1; Object.new.tap { |runner| runner.define_singleton_method(:explore) { |limits:, timeout:| graph } } },
+      tlc_runner_factory: -> { tlc_calls += 1; raise 'TLC must stay lazy in ruby plan' })
+    code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'ruby', '--out', File.join(@tmp, 'result'), '--format', 'json'])
+    result = JSON.parse(stdout.string)
+    assert_equal 0, code, stderr.string + stdout.string
+    assert_equal 1, ruby_calls
+    assert_equal 0, tlc_calls
+    assert_equal 'ruby', result.fetch('engine')
+    assert_equal 'not_requested', result.fetch('comparison')
+    assert_equal 'ruby_verified', result.fetch('assurance')
+    assert_equal 'pass', result.fetch('status')
+    assert_empty stderr.string
+  end
+
+  def test_tlc_plan_does_not_construct_ruby_runner
+    graph = Graph.new(states: [{ id: 1, values: { '@left' => 1 }, invariants: { 'safe?' => true } }], edges: [], violations: [], complete: true,
+                      counts: { states: 1, edges: 0, tlc_raw: 1 }, version: 'TLC test', diagnostics: [])
+    ruby_calls = 0
+    tlc_calls = 0
+    stdout = StringIO.new
+    stderr = StringIO.new
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: stderr,
+      ruby_runner_factory: ->(_model) { ruby_calls += 1; raise 'Ruby must stay lazy in tlc plan' },
+      tlc_runner_factory: -> { tlc_calls += 1; Object.new.tap { |runner| runner.define_singleton_method(:run) { |model:, work_dir:, timeout:, limits:| graph } } })
+    code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'tlc', '--out', File.join(@tmp, 'tlc-result')])
+    assert_equal 0, code, stderr.string + stdout.string
+    assert_equal 0, ruby_calls
+    assert_equal 1, tlc_calls
+  end
+end

@@ -1,0 +1,1 @@
+{"version":1,"source":"stock_original.rb","class":"Stock","state":{"@left":[-1,0,1,2]},"actions":{"take":{"n":[1,2]}},"invariants":["nonnegative?"]}

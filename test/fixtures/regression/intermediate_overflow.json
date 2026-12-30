@@ -1,0 +1,1 @@
+{"version":1,"source":"intermediate_overflow.rb","class":"IntermediateOverflow","state":{"@x":[1000000]},"actions":{"overflow":{}},"invariants":["safe?"]}

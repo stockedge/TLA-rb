@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tla-rb.invalid/schema/result-v3.json",
+  "title": "tla-rb result schema v3",
+  "type": "object",
+  "required": ["schema_version", "engine", "assurance", "comparison", "command", "status", "exit_code", "reason", "scope", "engines", "counts", "elapsed_ms", "artifacts", "diagnostics", "witness", "coverage"],
+  "properties": {
+    "schema_version": {"const": 3},
+    "engine": {"enum": ["ruby", "tlc", "dual", null]},
+    "assurance": {"enum": ["ruby_verified", "model_verified", "cross_verified", null]},
+    "comparison": {"enum": ["not_requested", "incomplete", "matched", "mismatched", null]},
+    "command": {"type": "string"},
+    "status": {"enum": ["pass", "violation", "invalid", "unsupported", "unknown", "mismatch", "error"]},
+    "exit_code": {"type": "integer", "minimum": 0, "maximum": 6},
+    "reason": {"type": ["string", "null"]},
+    "scope": {"type": ["object", "null"]},
+    "engines": {"type": "object", "required": ["ruby", "tlc"]},
+    "counts": {"type": "object", "required": ["states", "edges", "tlc_raw", "violations"]},
+    "elapsed_ms": {"type": ["integer", "null"]},
+    "artifacts": {"type": "object"},
+    "diagnostics": {"type": "array"},
+    "witness": {
+      "type": "object",
+      "required": ["kind", "status", "property_id", "property_kind", "property", "shortest", "trace_path", "steps", "labels", "states", "initial_state", "trace"],
+      "properties": {
+        "kind": {"enum": ["none", "candidate", "model_confirmed", "confirmed"]},
+        "status": {"enum": ["none", "candidate", "model_confirmed", "confirmed"]},
+        "property_id": {"type": ["integer", "null"]},
+        "property_kind": {"type": ["string", "null"]},
+        "property": {"type": ["string", "null"]},
+        "shortest": {"type": ["boolean", "null"]},
+        "trace_path": {"type": ["string", "null"]},
+        "steps": {"type": ["integer", "null"]},
+        "labels": {"type": ["array", "null"]},
+        "states": {"type": ["array", "null"]},
+        "initial_state": {"type": ["object", "null"]},
+        "trace": {"type": ["array", "null"]}
+      }
+    },
+    "coverage": {"type": "object", "required": ["complete", "labels", "invariants", "step_rules", "warnings"]}
+  }
+}
