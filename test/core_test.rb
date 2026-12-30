@@ -42,6 +42,8 @@ class CoreTest < Minitest::Test
       File.write(File.join(dir, 'dup.json'), '{"version":1,"version":1}')
       error = assert_raises(TlaRb::Invalid) { TlaRb::Core.load(File.join(dir, 'dup.json')) }
       assert_equal 'duplicate_key', error.diagnostics.first[:code]
+      assert_equal 1, error.diagnostics.first[:line]
+      assert_operator error.diagnostics.first[:column], :>, 0
     end
   end
 

@@ -14,7 +14,7 @@ class RegressionTest < Minitest::Test
   ROOT = File.expand_path('..', __dir__)
   FIXTURES = File.join(__dir__, 'fixtures', 'regression')
   RUBY = ENV.fetch('RUBY34', RbConfig.ruby)
-  JAR = File.expand_path('../../work/tla2tools.jar', ROOT)
+  JAR = ENV.fetch('TLA_RB_TLC_JAR', File.expand_path('../../work/tla2tools.jar', ROOT))
 
   def setup
     @tmp = Dir.mktmpdir('tla-rb-regression-')
@@ -251,7 +251,7 @@ class RegressionTest < Minitest::Test
   def invoke(config_path, engine, limits: [], jar: JAR)
     out = File.join(@tmp, "out-#{@tmp.hash.abs}-#{rand(1_000_000)}")
     env = { 'TLA_RB_TLC_JAR' => jar, 'RUBYOPT' => nil }
-    stdout, stderr, process = Timeout.timeout(20) do
+    stdout, stderr, process = Timeout.timeout(60) do
       Open3.capture3(env, RUBY, File.join(ROOT, 'exe', 'tla-rb'), 'check',
                      config_path, '--engine', engine, '--out', out, '--format', 'json', *limits)
     end

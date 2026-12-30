@@ -38,6 +38,128 @@ module TlaRb
     DOMAIN_MAX = 1_000_000
     CONFIG_KEYS = %w[version source class state actions invariants step_rules].freeze
 
+    class DuplicateKeyScanner
+      class Duplicate < StandardError
+        attr_reader :key, :offset
+        def initialize(key, offset)
+          @key, @offset = key, offset
+          super("duplicate JSON key #{key.inspect}")
+        end
+      end
+      ScanAbort = Class.new(StandardError)
+
+      def initialize(source)
+        @source = source
+        @index = 0
+      end
+
+      def find
+        parse_value
+        skip_space
+        raise ScanAbort unless @index == @source.bytesize
+        nil
+      rescue Duplicate => e
+        e
+      rescue StandardError
+        nil
+      end
+
+      private
+      def skip_space
+        @index += 1 while @index < @source.bytesize && [0x20, 0x09, 0x0a, 0x0d].include?(@source.getbyte(@index))
+      end
+
+      def parse_value
+        skip_space
+        case @source.getbyte(@index)
+        when 0x7b then parse_object
+        when 0x5b then parse_array
+        when 0x22 then read_string
+        when 0x74 then consume_word('true')
+        when 0x66 then consume_word('false')
+        when 0x6e then consume_word('null')
+        else parse_number
+        end
+      end
+
+      def parse_object
+        @index += 1
+        skip_space
+        if @source.getbyte(@index) == 0x7d
+          @index += 1
+          return
+        end
+        seen = {}
+        loop do
+          skip_space
+          raise ScanAbort unless @source.getbyte(@index) == 0x22
+          key_offset = @index
+          raw_key = read_string
+          key = JSON.parse(raw_key)
+          raise Duplicate.new(key, key_offset) if seen.key?(key)
+          seen[key] = true
+          skip_space
+          raise ScanAbort unless @source.getbyte(@index) == 0x3a
+          @index += 1
+          parse_value
+          skip_space
+          case @source.getbyte(@index)
+          when 0x2c then @index += 1
+          when 0x7d then @index += 1; break
+          else raise ScanAbort
+          end
+        end
+      end
+
+      def parse_array
+        @index += 1
+        skip_space
+        if @source.getbyte(@index) == 0x5d
+          @index += 1
+          return
+        end
+        loop do
+          parse_value
+          skip_space
+          case @source.getbyte(@index)
+          when 0x2c then @index += 1
+          when 0x5d then @index += 1; break
+          else raise ScanAbort
+          end
+        end
+      end
+
+      def read_string
+        start = @index
+        @index += 1
+        escaped = false
+        while @index < @source.bytesize
+          byte = @source.getbyte(@index)
+          @index += 1
+          if escaped
+            escaped = false
+          elsif byte == 0x5c
+            escaped = true
+          elsif byte == 0x22
+            return @source.byteslice(start, @index - start)
+          end
+        end
+        raise ScanAbort
+      end
+
+      def consume_word(word)
+        raise ScanAbort unless @source.byteslice(@index, word.bytesize) == word
+        @index += word.bytesize
+      end
+
+      def parse_number
+        tail = @source.byteslice(@index..)
+        match = /\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.match(tail)
+        raise ScanAbort unless match
+        @index += match[0].bytesize
+      end
+    end
+
     class Builder
       attr_reader :program
       def initialize(path, bytes, config)
@@ -326,8 +448,16 @@ module TlaRb
     def self.load(config_path)
       config_path = File.expand_path(config_path)
       config_bytes = File.binread(config_path)
+      duplicate = DuplicateKeyScanner.new(config_bytes).find
+      if duplicate
+        prefix = config_bytes.byteslice(0, duplicate.offset).to_s
+        line = prefix.count("\n") + 1
+        column = duplicate.offset - (prefix.rindex("\n") || -1)
+        message = "duplicate JSON key #{duplicate.key.inspect}"
+        raise TlaRb::Invalid.new(message, diagnostics: [{ code: 'duplicate_key', message: message, path: config_path, line: line, column: column }])
+      end
       begin
-        config = JSON.parse(config_bytes, allow_duplicate_key: false)
+        config = JSON.parse(config_bytes)
       rescue JSON::ParserError => e
         code = e.message.include?('duplicate key') ? 'duplicate_key' : 'json'
         raise TlaRb::Invalid.new("invalid JSON: #{e.message}", diagnostics: [{ code: code, message: e.message, path: config_path, line: nil, column: nil }])

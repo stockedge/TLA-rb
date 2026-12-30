@@ -44,6 +44,10 @@ Check exit codes are `0` pass, `1` verified violation, `2` invalid input, `3` un
 
 `--out` must name a new or empty directory. When omitted, a unique temporary output directory is used. Resource limits are configurable with `--timeout`, `--max-states`, `--max-edges`, and `--max-labels`.
 
+## Verification
+
+Run logs, six Stock engine results, test outcomes, and implementation limits are in the [verification record](docs/verification.md). It records spec gaps and the local TLC jar checksum.
+
 ## Development
 
 ```sh

@@ -68,6 +68,9 @@ module GeneratedSuite
     failures = []
     Dir.mktmpdir('tla-rb-generated-') do |base|
       count.times do |index|
+        if index.zero? || (index + 1).modulo(10).zero? || index == count - 1
+          warn "generated suite: #{index + 1}/#{count}"
+        end
         case_seed = seed + index
         dir = File.join(base, format('case-%03d', index + 1))
         FileUtils.mkdir_p(dir)
