@@ -52,20 +52,24 @@ class TlcTest < Minitest::Test
 
   def test_selected_but_missing_stla_does_not_fall_back_to_tlc
     model = TlaRb::Core.load(File.join(FIX, 'stock_original.json'))
-    runner = TlaRb::Tlc::Runner.new(jar_path: nil, stla_bin: File.expand_path('missing-stla'))
-    result = runner.run(model: model, work_dir: Dir.mktmpdir('tla-rb-stla-missing-'), timeout: 5)
-    refute result.complete
-    assert_equal 'stla', result.backend
-    assert_equal 'stla_binary_missing', result.diagnostics.first[:code]
+    Dir.mktmpdir('tla-rb-stla-missing-') do |dir|
+      runner = TlaRb::Tlc::Runner.new(jar_path: nil, stla_bin: File.join(dir, 'missing-stla'))
+      result = runner.run(model: model, work_dir: dir, timeout: 5)
+      refute result.complete
+      assert_equal 'stla', result.backend
+      assert_equal 'stla_binary_missing', result.diagnostics.first[:code]
+    end
   end
 
   def test_relative_stla_path_is_rejected_without_fallback
     model = TlaRb::Core.load(File.join(FIX, 'stock_original.json'))
     runner = TlaRb::Tlc::Runner.new(jar_path: nil, stla_bin: 'stla.exe')
-    result = runner.run(model: model, work_dir: Dir.mktmpdir('tla-rb-stla-relative-'), timeout: 5)
-    refute result.complete
-    assert_equal 'stla', result.backend
-    assert_equal 'stla_path_invalid', result.diagnostics.first[:code]
+    Dir.mktmpdir('tla-rb-stla-relative-') do |dir|
+      result = runner.run(model: model, work_dir: dir, timeout: 5)
+      refute result.complete
+      assert_equal 'stla', result.backend
+      assert_equal 'stla_path_invalid', result.diagnostics.first[:code]
+    end
   end
 
   def test_backend_info_does_not_accept_an_unrelated_file_as_stla

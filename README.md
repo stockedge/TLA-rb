@@ -47,7 +47,7 @@ The default engine is `ruby`. `tlc` does not load or execute the target Ruby. `d
 
 ## Input
 
-A JSON configuration names one Ruby class, its finite state domains, action input domains, invariants, and optional transition rules. Paths to source files are resolved relative to the JSON file. See [the Stock example](examples/stock/stock.tla.json) and [the supported subset](docs/supported-subset.md).
+A JSON configuration names one Ruby class, its finite state domains, action input domains, invariants, and optional transition rules. Paths to source files are resolved relative to the JSON file. See [the passing Stock example](examples/stock-fixed.tla.json), [the intentional violation example](examples/stock.tla.json), and [the supported subset](docs/supported-subset.md).
 
 ```json
 {
