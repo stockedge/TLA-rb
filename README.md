@@ -1,5 +1,7 @@
 # tla-rb
 
+First public gem version: **0.1.0**. The result JSON schema version and design-spec version are tracked independently.
+
 `tla-rb` checks small finite state machines written as a restricted subset of Ruby. The `ruby` engine executes the target Ruby in a child process; `tlc` translates the model and runs the TLC jar configured by `TLA_RB_TLC_JAR`; `dual` runs both and compares their complete state graphs.
 
 ## Requirements
