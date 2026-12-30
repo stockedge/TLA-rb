@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T02:16:44Z",
+  "generated_at": "2026-12-30T02:51:37Z",
   "ruby": "MRI Ruby 3.4.13",
   "jar": "local TLA_RB_TLC_JAR",
   "jar_sha256": "660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8",
@@ -8,8 +8,8 @@
     {
       "name": "stock",
       "engine": "ruby",
-      "elapsed_ms": 6941,
-      "peak_working_set_bytes": 43683840,
+      "elapsed_ms": 11222,
+      "peak_working_set_bytes": 43851776,
       "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
       "exit_code": 0,
       "status": "pass",
@@ -34,8 +34,8 @@
     {
       "name": "stock",
       "engine": "tlc",
-      "elapsed_ms": 8846,
-      "peak_working_set_bytes": 44109824,
+      "elapsed_ms": 15888,
+      "peak_working_set_bytes": 44204032,
       "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
       "exit_code": 0,
       "status": "pass",
@@ -60,8 +60,8 @@
     {
       "name": "stock",
       "engine": "dual",
-      "elapsed_ms": 9218,
-      "peak_working_set_bytes": 44670976,
+      "elapsed_ms": 17376,
+      "peak_working_set_bytes": 44756992,
       "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
       "exit_code": 0,
       "status": "pass",
@@ -86,8 +86,8 @@
     {
       "name": "max-100",
       "engine": "ruby",
-      "elapsed_ms": 5173,
-      "peak_working_set_bytes": 44810240,
+      "elapsed_ms": 11464,
+      "peak_working_set_bytes": 44027904,
       "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
       "exit_code": 0,
       "status": "pass",
@@ -112,8 +112,8 @@
     {
       "name": "max-100",
       "engine": "tlc",
-      "elapsed_ms": 5316,
-      "peak_working_set_bytes": 44306432,
+      "elapsed_ms": 18924,
+      "peak_working_set_bytes": 44433408,
       "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
       "exit_code": 0,
       "status": "pass",
@@ -138,8 +138,8 @@
     {
       "name": "max-100",
       "engine": "dual",
-      "elapsed_ms": 7331,
-      "peak_working_set_bytes": 45215744,
+      "elapsed_ms": 17857,
+      "peak_working_set_bytes": 44789760,
       "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
       "exit_code": 0,
       "status": "pass",

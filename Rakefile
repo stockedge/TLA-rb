@@ -23,8 +23,9 @@ task :gem_check do
     gem_file = File.join(tmp, 'tla-rb-0.3.0.gem')
     gem_home = File.join(tmp, 'gems')
     sh RbConfig.ruby, '-S', 'gem', 'build', 'tla-rb.gemspec', '--output', gem_file
-    sh RbConfig.ruby, '-S', 'gem', 'install', gem_file, '--local', '--no-document', '--ignore-dependencies', '--install-dir', gem_home
+    install_env = { 'GEM_HOME' => gem_home, 'GEM_PATH' => ([gem_home] + Gem.path).join(File::PATH_SEPARATOR) }
+    sh install_env, RbConfig.ruby, '-S', 'gem', 'install', gem_file, '--local', '--no-document', '--ignore-dependencies', '--install-dir', gem_home
     gem_path = ([gem_home] + Gem.path).join(File::PATH_SEPARATOR)
-    sh({ 'GEM_HOME' => gem_home, 'GEM_PATH' => gem_path }, RbConfig.ruby, '-e', "require 'tla_rb'; abort unless TlaRb::VERSION == '0.3.0'; puts TlaRb::VERSION")
+    sh({ 'GEM_HOME' => gem_home, 'GEM_PATH' => gem_path }, RbConfig.ruby, '-e', "gem 'tla-rb', '0.3.0'; require 'tla_rb'; abort unless TlaRb::VERSION == '0.3.0'; puts [TlaRb::VERSION, Prism::VERSION].join(' / Prism ')")
   end
 end

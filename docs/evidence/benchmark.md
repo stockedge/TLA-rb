@@ -6,11 +6,11 @@ The end-to-end CLI benchmark measured all three engine plans on the fixed Stock 
 
 | Case | Engine | Elapsed | CLI working set | States | Edges | TLC raw | Result |
 |---|---|---:|---:|---:|---:|---:|---|
-| Fixed Stock | ruby | 6,941 ms | 43,683,840 B | 3 | 6 | — | ruby_verified |
-| Fixed Stock | tlc | 8,846 ms | 44,109,824 B | 3 | 6 | 7 | model_verified |
-| Fixed Stock | dual | 9,218 ms | 44,670,976 B | 3 | 6 | 7 | cross_verified, matched |
-| 100-state counter | ruby | 5,173 ms | 44,810,240 B | 100 | 100 | — | ruby_verified |
-| 100-state counter | tlc | 5,316 ms | 44,306,432 B | 100 | 100 | 101 | model_verified |
-| 100-state counter | dual | 7,331 ms | 45,215,744 B | 100 | 100 | 101 | cross_verified, matched |
+| Fixed Stock | ruby | 11,222 ms | 43,851,776 B | 3 | 6 | — | ruby_verified |
+| Fixed Stock | tlc | 15,888 ms | 44,204,032 B | 3 | 6 | 7 | model_verified |
+| Fixed Stock | dual | 17,376 ms | 44,756,992 B | 3 | 6 | 7 | cross_verified, matched |
+| 100-state counter | ruby | 11,464 ms | 44,027,904 B | 100 | 100 | — | ruby_verified |
+| 100-state counter | tlc | 18,924 ms | 44,433,408 B | 100 | 100 | 101 | model_verified |
+| 100-state counter | dual | 17,857 ms | 44,789,760 B | 100 | 100 | 101 | cross_verified, matched |
 
 Memory is the sampled working set of the top-level CLI process. Java/TLC child memory is excluded. Full JSON is in `docs/evidence/benchmark.json`.

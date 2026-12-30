@@ -21,7 +21,7 @@ The retained TLC process logs and manifests include local filesystem paths. They
 
 The target toolchain is MRI Ruby 3.4.13, Prism 1.9.0, Java 21.0.12.1, and TLC 2026.12.27.014309 (rev 52a6ba2), jar SHA-256 `660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8`.
 
-The CLI unit suite passed 3 tests and 15 assertions. `rake integration` passed all six cases. The black-box regression suite covers G01–G06, B01–B02, R01–R03, S01–S03, S06, S09, S12, and E01–E06. Its Ruby 3.4 rerun is recorded in [regression results](regression.md).
+The CLI unit suite passed 3 tests and 15 assertions. The step contract suite passed 4 tests and 19 assertions for S07, S08, S10, and S11. `rake integration` passed all six cases. The black-box regression suite covers G01–G06, B01–B02, R01–R03, S01–S03, S06, S09, S12, and E01–E06. Its Ruby 3.4 rerun is recorded in [regression results](regression.md).
 
 `rake gem_check` built the gem, installed it into a temporary local gem home, and successfully loaded `TlaRb::VERSION` from that install.
 

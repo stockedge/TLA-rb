@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'rubygems'
+gem 'prism', '~> 1.5'
+
 require_relative "tla_rb/version"
 
 module TlaRb

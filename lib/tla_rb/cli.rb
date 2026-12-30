@@ -57,8 +57,15 @@ module TlaRb
 
     def parse_options(args, defaults:, allowed:)
       opts = defaults.dup
+      engine_seen = false
       parser = OptionParser.new do |p|
-        p.on('--engine ENGINE', ExecutionPlan::ENGINES) { |v| opts[:engine] = v } if allowed.include?(:engine)
+        if allowed.include?(:engine)
+          p.on('--engine ENGINE', ExecutionPlan::ENGINES) do |v|
+            raise OptionParser::InvalidArgument, '--engine may be specified only once' if engine_seen
+            engine_seen = true
+            opts[:engine] = v
+          end
+        end
         p.on('--out DIR') { |v| opts[:out] = v } if allowed.include?(:out)
         p.on('--format FORMAT', %w[text json]) { |v| opts[:format] = v } if allowed.include?(:format)
         p.on('--timeout SECONDS', Integer) { |v| opts[:timeout] = positive(v, 'timeout') } if allowed.include?(:limits)
@@ -99,8 +106,16 @@ module TlaRb
       end
       if plan.engine == 'tlc' || plan.engine == 'dual'
         runner = @tlc_runner_factory.call
-        engines[:tlc][:started] = true
-        graphs[:tlc] = runner.run(model: model, work_dir: out_dir, timeout: remaining(opts[:timeout], started_at), limits: limits)
+        tlc_timeout = remaining(opts[:timeout], started_at)
+        if tlc_timeout <= 0
+          graphs[:tlc] = Tlc::Runner::RunResult.new(
+            graph: nil, started: false, complete: false, version: nil,
+            diagnostics: [{ code: 'tlc_timeout_before_start', message: 'whole-run deadline expired before TLC started' }],
+            stdout: '', stderr: '', counts: nil
+          )
+        else
+          graphs[:tlc] = runner.run(model: model, work_dir: out_dir, timeout: tlc_timeout, limits: limits)
+        end
         engines[:tlc].merge!(engine_fields(graphs[:tlc]))
       end
       comparison = plan.engine == 'dual' ? compare_graphs(graphs[:ruby], graphs[:tlc], model) : 'not_requested'
@@ -110,7 +125,12 @@ module TlaRb
       selected_violation = select_violation(witness_graph, model) if witness_graph
       if selected_violation && runners[:ruby]
         if witness_graph.equal?(ruby_graph)
-          replay = runners[:ruby].replay(selected_violation, timeout: remaining(opts[:timeout], started_at))
+          replay_timeout = remaining(opts[:timeout], started_at)
+          replay = if replay_timeout.positive?
+                     runners[:ruby].replay(selected_violation, timeout: replay_timeout)
+                   else
+                     { confirmed: false, states: [], property_value: nil, reason: 'timeout before replay' }
+                   end
         end
       end
       result = make_result(command: 'check', plan: plan, graphs: graphs, engines: engines, comparison: comparison,
@@ -167,7 +187,7 @@ module TlaRb
         raise Invalid, 'trace contains an unregistered action or input tuple' unless label
         label
       end
-      runner = Core::RubyRunner.new(model)
+      runner = @ruby_runner_factory.call(model)
       graph = runner.explore(limits: {}, timeout: 60)
       raise RuntimeFailure, 'replay validation exploration did not complete' unless graph.complete
       violation = graph.violations.find do |candidate|
@@ -406,8 +426,10 @@ module TlaRb
     end
 
     def engine_fields(graph)
-      { complete: value(graph, :complete), version: value(graph, :version),
-        counts: value(graph, :counts) }
+      fields = { complete: value(graph, :complete), version: value(graph, :version), counts: value(graph, :counts) }
+      started = value(graph, :started)
+      fields[:started] = started unless started.nil?
+      fields
     end
 
     def engine_failure(graphs)
@@ -510,8 +532,7 @@ module TlaRb
 
     def remaining(timeout, start)
       left = timeout - (@clock.call - start)
-      raise RuntimeFailure, 'whole-run timeout expired' unless left.positive?
-      left
+      [left, 0].max
     end
 
     def prism_version

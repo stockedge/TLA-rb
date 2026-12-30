@@ -36,11 +36,12 @@ module TlaRb
         status = nil
         Open3.popen3(*argv, chdir: work_dir) do |stdin, out, err, wait_thr|
           stdin.close
-          out_reader = Thread.new { out.read }
-          err_reader = Thread.new { err.read }
+          out_reader = Thread.new { out.read rescue '' }
+          err_reader = Thread.new { err.read rescue '' }
           remaining = timeout.to_f - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at)
           if remaining <= 0 || !wait_thr.join(remaining)
             terminate(wait_thr.pid)
+            wait_thr.join
             stdout = out_reader.value rescue ''
             stderr = err_reader.value rescue ''
             return failure('tlc_timeout', 'TLC timed out', started: true, stdout: stdout, stderr: stderr)
@@ -124,10 +125,14 @@ module TlaRb
       end
 
       def terminate(pid)
-        Process.kill('TERM', pid)
-        sleep 0.1
-        Process.kill('KILL', pid)
-      rescue Errno::ESRCH, Errno::ECHILD
+        begin
+          Process.kill('TERM', pid)
+          sleep 0.1
+          Process.kill('KILL', pid)
+        rescue Errno::EINVAL
+          Process.kill('KILL', pid)
+        end
+      rescue Errno::ESRCH, Errno::ECHILD, Errno::EINVAL
         nil
       end
 
