@@ -92,7 +92,7 @@ module TlaRb
           bad = bad_expression(node.expr, env)
           env[node.name] = expression(node.expr, env)
           field = @fields.find { |item| item.name == node.name }
-          bool_or([bad, "~(#{env.fetch(node.name)} \\in #{set(field.domain)})"])
+          bool_or([bad, "~((#{env.fetch(node.name)}) \\in #{set(field.domain)})"])
         when TlaRb::Core::If
           condition = expression(node.condition, env)
           condition_bad = bad_expression(node.condition, env)

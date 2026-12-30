@@ -1,0 +1,165 @@
+{
+  "generated_at": "2026-12-30T02:16:44Z",
+  "ruby": "MRI Ruby 3.4.13",
+  "jar": "local TLA_RB_TLC_JAR",
+  "jar_sha256": "660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8",
+  "java": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+  "measurements": [
+    {
+      "name": "stock",
+      "engine": "ruby",
+      "elapsed_ms": 6941,
+      "peak_working_set_bytes": 43683840,
+      "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
+      "exit_code": 0,
+      "status": "pass",
+      "comparison": "not_requested",
+      "counts": {
+        "states": 3,
+        "edges": 6,
+        "tlc_raw": null,
+        "violations": 0
+      },
+      "assurance": "ruby_verified",
+      "command": [
+        "tla-rb",
+        "check",
+        "--engine",
+        "ruby",
+        "--format",
+        "json",
+        "stock.json"
+      ]
+    },
+    {
+      "name": "stock",
+      "engine": "tlc",
+      "elapsed_ms": 8846,
+      "peak_working_set_bytes": 44109824,
+      "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
+      "exit_code": 0,
+      "status": "pass",
+      "comparison": "not_requested",
+      "counts": {
+        "states": 3,
+        "edges": 6,
+        "tlc_raw": 7,
+        "violations": 0
+      },
+      "assurance": "model_verified",
+      "command": [
+        "tla-rb",
+        "check",
+        "--engine",
+        "tlc",
+        "--format",
+        "json",
+        "stock.json"
+      ]
+    },
+    {
+      "name": "stock",
+      "engine": "dual",
+      "elapsed_ms": 9218,
+      "peak_working_set_bytes": 44670976,
+      "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
+      "exit_code": 0,
+      "status": "pass",
+      "comparison": "matched",
+      "counts": {
+        "states": 3,
+        "edges": 6,
+        "tlc_raw": 7,
+        "violations": 0
+      },
+      "assurance": "cross_verified",
+      "command": [
+        "tla-rb",
+        "check",
+        "--engine",
+        "dual",
+        "--format",
+        "json",
+        "stock.json"
+      ]
+    },
+    {
+      "name": "max-100",
+      "engine": "ruby",
+      "elapsed_ms": 5173,
+      "peak_working_set_bytes": 44810240,
+      "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
+      "exit_code": 0,
+      "status": "pass",
+      "comparison": "not_requested",
+      "counts": {
+        "states": 100,
+        "edges": 100,
+        "tlc_raw": null,
+        "violations": 0
+      },
+      "assurance": "ruby_verified",
+      "command": [
+        "tla-rb",
+        "check",
+        "--engine",
+        "ruby",
+        "--format",
+        "json",
+        "max-100.json"
+      ]
+    },
+    {
+      "name": "max-100",
+      "engine": "tlc",
+      "elapsed_ms": 5316,
+      "peak_working_set_bytes": 44306432,
+      "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
+      "exit_code": 0,
+      "status": "pass",
+      "comparison": "not_requested",
+      "counts": {
+        "states": 100,
+        "edges": 100,
+        "tlc_raw": 101,
+        "violations": 0
+      },
+      "assurance": "model_verified",
+      "command": [
+        "tla-rb",
+        "check",
+        "--engine",
+        "tlc",
+        "--format",
+        "json",
+        "max-100.json"
+      ]
+    },
+    {
+      "name": "max-100",
+      "engine": "dual",
+      "elapsed_ms": 7331,
+      "peak_working_set_bytes": 45215744,
+      "peak_working_set_scope": "top-level CLI process only; child Java/TLC process is excluded",
+      "exit_code": 0,
+      "status": "pass",
+      "comparison": "matched",
+      "counts": {
+        "states": 100,
+        "edges": 100,
+        "tlc_raw": 101,
+        "violations": 0
+      },
+      "assurance": "cross_verified",
+      "command": [
+        "tla-rb",
+        "check",
+        "--engine",
+        "dual",
+        "--format",
+        "json",
+        "max-100.json"
+      ]
+    }
+  ]
+}

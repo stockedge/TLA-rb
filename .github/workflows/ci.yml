@@ -48,7 +48,7 @@ jobs:
           set -euo pipefail
           result="$RUNNER_TEMP/stock-dual-result.json"
           out="$RUNNER_TEMP/stock-dual-run"
-          bundle exec exe/tla-rb check examples/stock.tla.json \
+          bundle exec exe/tla-rb check examples/stock-fixed.tla.json \
             --engine dual --out "$out" --format json > "$result"
           bundle exec ruby -rjson -e '
             result = JSON.parse(File.read(ARGV.fetch(0)))
