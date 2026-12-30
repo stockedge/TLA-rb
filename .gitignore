@@ -1,0 +1,8 @@
+# Machine-local TLC logs and translation maps can contain absolute file paths.
+/docs/evidence/*/manifest.json
+/docs/evidence/*/tlc.json
+/docs/evidence/*/tlc.stdout.log
+/docs/evidence/*/tlc.stderr.log
+/docs/evidence/*/map.json
+/docs/evidence/*/reached.dump
+/docs/evidence/*/states/

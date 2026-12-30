@@ -1,0 +1,129 @@
+{
+  "schema_version": 3,
+  "engine": "tlc",
+  "assurance": null,
+  "comparison": "not_requested",
+  "command": "check",
+  "status": "violation",
+  "exit_code": 1,
+  "reason": "violation",
+  "scope": {
+    "labels": [
+      [
+        "take",
+        [
+          1
+        ]
+      ],
+      [
+        "take",
+        [
+          2
+        ]
+      ]
+    ],
+    "atomicity": "one action per transition",
+    "limits": {
+      "max_states": 10000,
+      "max_edges": 100000,
+      "max_labels": 1000
+    }
+  },
+  "engines": {
+    "ruby": {
+      "started": false,
+      "complete": false,
+      "version": null,
+      "counts": null
+    },
+    "tlc": {
+      "started": true,
+      "complete": true,
+      "version": "2026.12.27.014309 (rev: 52a6ba2)",
+      "counts": {
+        "states": 4,
+        "edges": 8,
+        "tlc_raw": 9
+      }
+    }
+  },
+  "counts": {
+    "states": 4,
+    "edges": 8,
+    "tlc_raw": 9,
+    "violations": 1
+  },
+  "elapsed_ms": 5696,
+  "artifacts": {
+    "manifest.json": "0f0f56f8ec6dc0cb41c5b596d188c0385607200ea6bba61362ab8045f3fd267f",
+    "trace.json": "54a868ebae6a1ec56933a6cd4cb7a9b8ad889e8de1ffda7fa1e919acd9665df5",
+    "map.json": "3e8ae913a129705df518c2b378ac8a4a87b9cd0b26e26386540e07b3e13a5fa5",
+    "tlc.json": "2bb38ac6e65b8a3a6c8f4a7d29b7e46e1b1f8ee6159fdad16981de089781f36d",
+    "tlc.stdout.log": "f33889d204a27ae4cde76d5671887078244cb91a86441fdfe813ad768124c4a1",
+    "tlc.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "diagnostics": [],
+  "witness": {
+    "kind": "model_confirmed",
+    "status": "model_confirmed",
+    "property_id": 1,
+    "property_kind": "invariant",
+    "property": "nonnegative?",
+    "shortest": true,
+    "trace_path": "trace.json",
+    "steps": 2,
+    "labels": [
+      "take(1)",
+      "take(2)"
+    ],
+    "states": [
+      {
+        "@left": 2
+      },
+      {
+        "@left": 1
+      },
+      {
+        "@left": -1
+      }
+    ],
+    "initial_state": {
+      "@left": 2
+    },
+    "trace": [
+      {
+        "action": "take",
+        "args": [
+          1
+        ]
+      },
+      {
+        "action": "take",
+        "args": [
+          2
+        ]
+      }
+    ]
+  },
+  "coverage": {
+    "complete": true,
+    "labels": {
+      "take(1)": {
+        "parents": 4,
+        "changes": 2
+      },
+      "take(2)": {
+        "parents": 4,
+        "changes": 2
+      }
+    },
+    "invariants": {
+      "nonnegative?": {
+        "true": 3,
+        "false": 1
+      }
+    },
+    "step_rules": {},
+    "warnings": []
+  }
+}

@@ -216,7 +216,7 @@ module TlaRb
         command: command, status: status.to_s, exit_code: EXIT.fetch(status), reason: status.to_s,
         scope: { labels: model.labels.map { |l| [l.action_name, l.args] }, atomicity: 'one action per transition',
                  limits: limits }, engines: engines,
-        counts: merge_counts(ruby_graph, tlc_graph).merge(violations: complete ? (selected_violation ? 1 : 0) : nil), elapsed_ms: ((@clock.call - started_at) * 1000).to_i,
+        counts: merge_counts(ruby_graph, tlc_graph).merge(violations: complete ? Array(value(witness_graph, :violations)).length : nil), elapsed_ms: ((@clock.call - started_at) * 1000).to_i,
         artifacts: artifact_map(out_dir, model), diagnostics: diagnostics_for(graphs), witness: witness,
         coverage: coverage_for(graphs, model)
       }

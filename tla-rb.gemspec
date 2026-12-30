@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.summary = "Finite-state checking for a supported subset of Ruby"
   spec.description = "Checks finite Ruby state machines with Ruby and TLC engines."
   spec.authors = ["tla-rb contributors"]
-  spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "docs/*.md", "schema/*.json"]
+  spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "docs/*.md", "examples/**/*", "schema/*.json"]
   spec.bindir = "exe"
   spec.executables = ["tla-rb"]
   spec.required_ruby_version = ">= 3.4", "< 3.5"

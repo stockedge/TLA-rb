@@ -1,0 +1,78 @@
+{
+  "schema_version": 3,
+  "engine": "dual",
+  "input": {
+    "source": "stock_original.rb",
+    "config_sha256": "745a6be292a1d377f192fa708b1936896d5b02f8fc6d6ffa04306e40ae3f89be",
+    "source_sha256": "0b9f949aece9089426ba407cb6e8f8ede304cee66f28fb772eb6fc8c3a32e7ca"
+  },
+  "initial_state": {
+    "@left": 2
+  },
+  "steps": [
+    {
+      "index": 1,
+      "action": "take",
+      "args": [
+        1
+      ],
+      "before": {
+        "@left": 2
+      },
+      "after": {
+        "@left": 1
+      },
+      "span": {
+        "path": "stock_original.rb",
+        "line": 5,
+        "column": 3
+      },
+      "label_id": 1,
+      "rule_values": {}
+    },
+    {
+      "index": 2,
+      "action": "take",
+      "args": [
+        2
+      ],
+      "before": {
+        "@left": 1
+      },
+      "after": {
+        "@left": -1
+      },
+      "span": {
+        "path": "stock_original.rb",
+        "line": 5,
+        "column": 3
+      },
+      "label_id": 2,
+      "rule_values": {}
+    }
+  ],
+  "violation": {
+    "kind": "invariant",
+    "property_id": 1,
+    "property_name": "nonnegative?",
+    "value": false,
+    "span": {
+      "path": "stock_original.rb",
+      "line": 10,
+      "column": 3
+    }
+  },
+  "replay": {
+    "confirmed": true,
+    "states": [
+      {
+        "@left": 1
+      },
+      {
+        "@left": -1
+      }
+    ],
+    "property_value": false,
+    "reason": null
+  }
+}
