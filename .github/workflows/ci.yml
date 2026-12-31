@@ -55,12 +55,16 @@ jobs:
 
       - name: Download and verify pinned TLC jar
         env:
-          TLA_RB_TLC_JAR_URL: https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-          TLA_RB_TLC_JAR_SHA256: 660E7B331AFBF57249801377F8352D12D953C838BF94E1DEDD6B4C42BC6766C8
+          TLA_RB_TLC_ASSET_ID: '975008454'
+          TLA_RB_TLC_JAR_SHA256: 649f217632db06cd5ae2f6e4fc82a0ea0872e6471f7b6b59fe19a3e02db5abdf
         run: |
           set -euo pipefail
           jar="$RUNNER_TEMP/tla2tools.jar"
-          curl --fail --location --silent --show-error "$TLA_RB_TLC_JAR_URL" --output "$jar"
+          curl --fail --location --silent --show-error \
+            --header 'Accept: application/octet-stream' \
+            --header 'X-GitHub-Api-Version: 2022-11-28' \
+            "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/$TLA_RB_TLC_ASSET_ID" \
+            --output "$jar"
           echo "$TLA_RB_TLC_JAR_SHA256  $jar" | sha256sum --check
           echo "TLA_RB_TLC_JAR=$jar" >> "$GITHUB_ENV"
 
@@ -90,6 +94,8 @@ jobs:
               record = result.dig("engines", engine)
               abort "#{engine} did not complete" unless record && record["started"] == true && record["complete"] == true
             end
+            tlc_version = result.dig("engines", "tlc", "version")
+            abort "unexpected TLC version: #{tlc_version.inspect}" unless tlc_version&.start_with?("2026.12.31.003343 ")
             abort "wrong business graph size" unless result.dig("counts", "states") == 3 && result.dig("counts", "edges") == 6
             abort "wrong raw TLC state count" unless result.dig("counts", "tlc_raw") == 7
           ' "$result"

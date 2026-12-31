@@ -67,7 +67,7 @@ Check exit codes are `0` pass, `1` verified violation, `2` invalid input, `3` un
 
 ## Verification
 
-Run logs, six Stock engine results, test outcomes, and implementation limits are in the [verification record](docs/verification.md). It records spec gaps and the local TLC jar checksum.
+Run logs, six Stock engine results, test outcomes, and implementation limits are in the [verification record](docs/verification.md). CI downloads the TLA+ v1.8.0 `tla2tools.jar` by GitHub release asset ID `975008454` and verifies its SHA-256 (`649f217632db06cd5ae2f6e4fc82a0ea0872e6471f7b6b59fe19a3e02db5abdf`) before running TLC.
 
 ## Development
 
