@@ -15,3 +15,8 @@
 
 # Local scratch space and installed test gems.
 /work/
+
+# Local Zenn draft, research notes, and reproduction archive.
+ruby-tlaplus-shortest-counterexample.md
+tla-rb-notes.md
+tla-rb-reproduction.zip
