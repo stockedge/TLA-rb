@@ -85,7 +85,11 @@ jobs:
 
       - name: Confirm Prism 2.3.0 on Ruby 4.1
         if: matrix.ruby-version == '4.1.0'
-        run: bundle exec ruby -e 'require "prism"; abort "expected Prism 2.3.0, got #{Prism::VERSION}" unless Prism::VERSION == "2.3.0"'
+        run: |
+          bundle exec ruby -e '
+            require "prism"
+            abort "expected Prism 2.3.0, got #{Prism::VERSION}" unless Prism::VERSION == "2.3.0"
+          '
 
       - name: Run tests, including 100 generated Ruby/TLC models
         run: bundle exec rake test
