@@ -19,12 +19,12 @@ class TlaRbFaultInjectionTest < Minitest::Test
     skip 'TLA_RB_TLC_JAR not set; fault injection needs the pinned TLC jar' unless @jar && File.file?(@jar)
   end
 
-  def run_dual(model_path, out_dir, &mutation)
+  def run_dual(model_path, out_dir, dump_reader: TlaRb::Tlc::DumpReader.new, &mutation)
     emitter = TlaRbFaultEmitter.new(&mutation)
     stdout = StringIO.new
     stderr = StringIO.new
     cli = TlaRb::Cli.new(stdout: stdout, stderr: stderr,
-      tlc_runner_factory: -> { TlaRb::Tlc::Runner.new(jar_path: @jar, emitter: emitter) })
+      tlc_runner_factory: -> { TlaRb::Tlc::Runner.new(jar_path: @jar, emitter: emitter, dump_reader: dump_reader) })
     code = cli.run(['check', model_path, '--engine', 'dual', '--out', out_dir, '--format', 'json'])
     [code, JSON.parse(stdout.string), stderr.string]
   end
@@ -149,6 +149,53 @@ class TlaRbFaultInjectionTest < Minitest::Test
       assert_equal 'mismatched', result['comparison']
       assert result.dig('engines', 'ruby', 'complete')
       assert result.dig('engines', 'tlc', 'complete')
+    end
+  end
+
+  # Initial state is an observed value from the tag=0 record. This model is
+  # based on work/audit-start/flip.json: changing only TLA's Init value leaves
+  # the reached state and edge sets unchanged, but must still fail dual.
+  # Reverse TLC dump records to prove the initial-state lookup is tag-based,
+  # not dependent on the first row's position.
+  def test_initial_state_mismatch_is_detected_when_dump_order_is_reversed
+    require_real_tlc
+    Dir.mktmpdir('tla-rb-initial-state-') do |dir|
+      source = <<~RUBY
+        class Flip
+          def initialize; @x = 0; end
+          def flip; @x = 1 - @x; end
+          def safe?; @x == 0 || @x == 1; end
+        end
+      RUBY
+      model = write_model(dir, 'Flip', source, {
+        'state' => { '@x' => [0, 1] }, 'actions' => { 'flip' => {} }, 'invariants' => ['safe?']
+      })
+      reader = Class.new(TlaRb::Tlc::DumpReader) do
+        def parse(path:, model:, map: nil)
+          text = File.binread(path).force_encoding(Encoding::UTF_8)
+          records = text.split(/(?=^State \d+:)/)
+          parse_text(records.reverse.join, model: model, map: map)
+        end
+      end.new
+      control_code, control, control_err = run_dual(model, File.join(dir, 'control'), dump_reader: reader) do |text, _ir|
+        text
+      end
+      assert_equal 0, control_code, control_err + control.to_s
+      assert_equal 'matched', control['comparison']
+
+      code, result, err = run_dual(model, File.join(dir, 'mutated'), dump_reader: reader) do |text, _ir|
+        changed = text.sub('v1 = 0', 'v1 = 1').sub('src = <<0>>', 'src = <<1>>')
+        raise 'initial assignment or source tuple was not found' if changed == text || changed.include?('v1 = 0') || changed.include?('src = <<0>>')
+        changed
+      end
+      assert_equal 5, code, err + result.to_s
+      assert_equal 'mismatch', result['status']
+      assert_equal 'mismatched', result['comparison']
+      assert_equal 2, result.dig('engines', 'ruby', 'counts', 'states')
+      assert_equal 2, result.dig('engines', 'tlc', 'counts', 'states')
+      assert_equal 2, result.dig('engines', 'ruby', 'counts', 'edges')
+      assert_equal 2, result.dig('engines', 'tlc', 'counts', 'edges')
+      assert_nil result.dig('witness', 'shortest')
     end
   end
 

@@ -7,7 +7,7 @@ require 'fileutils'
 require_relative '../lib/tla_rb'
 
 class TlaRbCliTest < Minitest::Test
-  Graph = Struct.new(:states, :edges, :violations, :complete, :counts, :version, :diagnostics, :backend, :started, keyword_init: true)
+  Graph = Struct.new(:states, :edges, :violations, :complete, :counts, :version, :diagnostics, :backend, :started, :initial_state, keyword_init: true)
 
   def setup
     @tmp = Dir.mktmpdir('tla-rb-cli-test-')
@@ -43,7 +43,7 @@ class TlaRbCliTest < Minitest::Test
 
   def test_ruby_plan_never_constructs_tlc_runner
     graph = Graph.new(states: [{ id: 1, values: { '@left' => 1 }, invariants: { 'safe?' => true } }], edges: [], violations: [], complete: true,
-                      counts: { states: 1, edges: 0, tlc_raw: nil }, version: 'test', diagnostics: [])
+                      counts: { states: 1, edges: 0, tlc_raw: nil }, version: 'test', diagnostics: [], initial_state: { '@left' => 1 })
     ruby_calls = 0
     tlc_calls = 0
     stdout = StringIO.new
@@ -65,7 +65,8 @@ class TlaRbCliTest < Minitest::Test
 
   def test_tlc_plan_does_not_construct_ruby_runner
     graph = Graph.new(states: [{ id: 1, values: { '@left' => 1 }, invariants: { 'safe?' => true } }], edges: [], violations: [], complete: true,
-                      counts: { states: 1, edges: 0, tlc_raw: 1 }, version: 'TLC test', diagnostics: [], started: true, backend: 'stla')
+                      counts: { states: 1, edges: 0, tlc_raw: 1 }, version: 'TLC test', diagnostics: [], started: true,
+                      backend: 'stla', initial_state: { '@left' => 1 })
     ruby_calls = 0
     tlc_calls = 0
     stdout = StringIO.new
@@ -118,5 +119,41 @@ class TlaRbCliTest < Minitest::Test
     assert_equal 0, code
     assert_equal 'not_ready', result.fetch('status')
     assert_equal false, result.dig('dependencies', 'ready', 'tlc')
+  end
+
+  def test_complete_graph_without_observed_initial_state_is_rejected
+    graph = Graph.new(states: [{ id: 1, values: { '@left' => 1 }, invariants: { 'safe?' => true } }], edges: [],
+                      violations: [], complete: true, counts: { states: 1, edges: 0, tlc_raw: nil },
+                      version: 'test', diagnostics: [], initial_state: nil)
+    stdout = StringIO.new
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: StringIO.new,
+      ruby_runner_factory: ->(_model) { Object.new.tap { |runner| runner.define_singleton_method(:explore) { |limits:, timeout:| graph } } })
+    code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'ruby', '--out', File.join(@tmp, 'missing-initial'), '--format', 'json'])
+    result = JSON.parse(stdout.string)
+    assert_equal 5, code
+    assert_equal 'mismatch', result.fetch('status')
+    assert_includes result.fetch('diagnostics').map { |item| item.fetch('code') }, 'initial_state_mismatch'
+    assert_nil result.dig('witness', 'shortest')
+  end
+
+  def test_dual_graphs_with_different_initial_states_report_mismatch
+    ruby_graph = Graph.new(states: [{ id: 0, values: { '@left' => 1 }, invariants: { 'safe?' => true } }],
+      edges: [], violations: [], complete: true, counts: { states: 1, edges: 0 }, initial_state: { '@left' => 1 })
+    tlc_graph = Graph.new(states: [{ id: 0, values: { '@left' => 0 }, invariants: { 'safe?' => true } }],
+      edges: [], violations: [], complete: true, counts: { states: 1, edges: 0 }, initial_state: { '@left' => 0 },
+      started: true, backend: 'tlc')
+    stdout = StringIO.new
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: StringIO.new,
+      ruby_runner_factory: ->(_model) { Object.new.tap { |runner| runner.define_singleton_method(:explore) { |limits:, timeout:| ruby_graph } } },
+      tlc_runner_factory: -> { Object.new.tap do |runner|
+        runner.define_singleton_method(:backend_info) { { backend: 'tlc', executable: 'java', java_required: true } }
+        runner.define_singleton_method(:run) { |model:, work_dir:, timeout:, limits:| tlc_graph }
+      end })
+    code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'dual', '--out', File.join(@tmp, 'different-initials'), '--format', 'json'])
+    result = JSON.parse(stdout.string)
+    assert_equal 5, code
+    assert_equal 'mismatched', result.fetch('comparison')
+    assert_equal 'mismatch', result.fetch('status')
+    assert_includes result.fetch('diagnostics').map { |item| item.fetch('code') }, 'initial_state_mismatch'
   end
 end

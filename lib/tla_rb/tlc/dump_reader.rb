@@ -10,7 +10,7 @@ module TlaRb
     class DumpReader
       State = Struct.new(:values, :invariants, keyword_init: true)
       Edge = Struct.new(:src, :label_id, :action_name, :args, :dst, :step_rule_values, keyword_init: true)
-      Result = Struct.new(:states, :edges, :raw_count, keyword_init: true)
+      Result = Struct.new(:states, :edges, :raw_count, :initial_state, keyword_init: true)
 
       def parse(path:, model:, map: nil)
         text = File.binread(path).force_encoding(Encoding::UTF_8)
@@ -88,6 +88,9 @@ module TlaRb
       def convert(records, model:, map:)
         initial = records.select { |r| r[:vars]['tag'] == 0 }
         raise DumpError, "expected exactly one initial record, found #{initial.length}" unless initial.length == 1
+        initial_values = model.fields.to_h do |field|
+          [field.name, initial.first[:vars].fetch("v#{field.id}")]
+        end.freeze
         state_by_values = {}
         edges = []
         records.each do |r|
@@ -112,7 +115,8 @@ module TlaRb
           edges << Edge.new(src: src.freeze, label_id: label.id, action_name: label.action_name,
                             args: label.args.freeze, dst: values.freeze, step_rule_values: v.fetch('rules').freeze)
         end
-        Result.new(states: state_by_values.values.freeze, edges: edges.freeze, raw_count: records.length)
+        Result.new(states: state_by_values.values.freeze, edges: edges.freeze, raw_count: records.length,
+                   initial_state: initial_values)
       end
     end
   end

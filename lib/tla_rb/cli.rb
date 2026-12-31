@@ -126,6 +126,12 @@ module TlaRb
       observation_diagnostics = graphs.flat_map do |name, result|
         graph_contract_diagnostics(name, graph_of(result), model)
       end
+      if plan.engine == 'dual' && graphs[:ruby] && graphs[:tlc] &&
+          value(graph_of(graphs[:ruby]), :complete) == true && value(graph_of(graphs[:tlc]), :complete) == true &&
+          value(graph_of(graphs[:ruby]), :initial_state) != value(graph_of(graphs[:tlc]), :initial_state)
+        observation_diagnostics << { code: 'initial_state_mismatch', message: 'Ruby and TLC graphs have different observed initial states',
+                                     path: nil, line: nil, column: nil }
+      end
       comparison = 'mismatched' if plan.engine == 'dual' && !observation_diagnostics.empty?
       witness_graph = [ruby_graph, tlc_graph].compact.find { |g| !Array(value(g, :violations)).empty? }
       selected_violation = select_violation(witness_graph, model) if witness_graph
@@ -249,7 +255,9 @@ module TlaRb
                  :pass
                end
       assurance = status == :pass ? { 'ruby' => 'ruby_verified', 'tlc' => 'model_verified', 'dual' => 'cross_verified' }.fetch(plan.engine) : nil
-      witness = witness_for(selected_violation, status, witness_engine, replay, model, witness_graph)
+      shortest_verified = complete && status == :violation && (plan.engine != 'dual' || matched)
+      witness = witness_for(selected_violation, status, witness_engine, replay, model, witness_graph,
+                            shortest_verified: shortest_verified)
       {
         schema_version: 3, engine: plan.engine, assurance: assurance, comparison: comparison,
         command: command, status: status.to_s, exit_code: EXIT.fetch(status), reason: status.to_s,
@@ -261,7 +269,7 @@ module TlaRb
       }
     end
 
-    def witness_for(v, status, engine, replay, model, graph)
+    def witness_for(v, status, engine, replay, model, graph, shortest_verified: false)
       empty = { kind: 'none', status: 'none', property_id: nil, property_kind: nil, property: nil,
                 shortest: nil, trace_path: nil, steps: nil, labels: nil, states: nil, initial_state: nil, trace: nil }
       return empty unless v
@@ -272,11 +280,12 @@ module TlaRb
         label = model.labels.fetch(value(edge, :label_id) - 1)
         label.args.empty? ? label.action_name : "#{label.action_name}(#{label.args.map { |a| a == true ? 'true' : (a == false ? 'false' : a.to_s) }.join(',')})"
       end
-      states = [model.initial_state] + path.map { |edge| state_by_id[value(edge, :dst)] }
+      initial_state = value(graph, :initial_state) || model.initial_state
+      states = [initial_state] + path.map { |edge| state_by_id[value(edge, :dst)] }
       { kind: assurance, status: assurance, property_id: value(v, :property_id),
         property_kind: value(v, :kind)&.to_s, property: value(v, :property_name),
-        shortest: status.to_s == 'violation' ? true : nil, trace_path: 'trace.json',
-        steps: path.length, labels: labels, states: states, initial_state: model.initial_state,
+        shortest: shortest_verified ? true : nil, trace_path: 'trace.json',
+        steps: path.length, labels: labels, states: states, initial_state: initial_state,
         trace: path.map { |edge| { action: value(edge, :action_name), args: value(edge, :args) } } }
     end
 
@@ -296,7 +305,7 @@ module TlaRb
         { src: by_id[value(e, :src)], label_id: value(e, :label_id), action_name: value(e, :action_name),
           args: value(e, :args), dst: by_id[value(e, :dst)], step_rule_values: rule_map(value(e, :step_rule_values), e, model) }
       end.sort_by { |row| JSON.generate(jsonable(row)) }
-      [state_rows, edge_rows]
+      [value(graph, :initial_state), state_rows, edge_rows]
     end
 
     def graph_of(result)
@@ -342,6 +351,11 @@ module TlaRb
     def graph_contract_diagnostics(engine, graph, model)
       return [] unless graph && value(graph, :complete) == true
       errors = []
+      initial = value(graph, :initial_state)
+      unless initial.is_a?(Hash) && Array(value(graph, :states)).any? { |state| value(state, :values) == initial }
+        errors << { code: 'initial_state_mismatch', message: "#{engine} graph has no valid observed initial state", path: nil, line: nil, column: nil }
+        return errors
+      end
       expected_invariants = model.invariants.map { |item| item.id.to_s }.sort
       Array(value(graph, :states)).each do |state|
         raw = value(state, :invariants)
@@ -394,38 +408,72 @@ module TlaRb
       by_id = states.to_h { |state| [value(state, :id), state] }
       initial_values = value(graph, :initial_state)
       start = states.find { |s| value(s, :values) == initial_values }&.then { |s| value(s, :id) }
-      return Array(value(graph, :violations)).first unless start
-      queue = [start]
-      visited = Set.new([start])
-      paths = { start => [] }
-      until queue.empty?
-        sid = queue.shift
-        state = by_id.fetch(sid)
-        invs = invariant_map(value(state, :invariants), model)
-        model.invariants.each do |inv|
-          if invs[inv.id.to_s] == false
-            return Core::Violation.new(kind: :invariant, property_id: inv.id, property_name: inv.name,
-                                       state: value(state, :values), path: paths.fetch(sid), value: false)
+      return Array(value(graph, :violations)).first if !start && value(graph, :complete) != true
+      return nil unless start
+
+      outgoing = edges.group_by { |edge| value(edge, :src) }
+      outgoing.each_value { |items| items.sort_by! { |edge| value(edge, :label_id) } }
+      parents = { start => nil }
+      frontier = [start]
+      previous = []
+      path_for = lambda do |sid|
+        path = []
+        while (entry = parents[sid])
+          parent, edge = entry
+          path << edge
+          sid = parent
+        end
+        path.reverse
+      end
+
+      until frontier.empty? && previous.empty?
+        # Each frontier is in lexicographic path order. The first false property
+        # in each candidate family is therefore its best path at this depth.
+        invariant_candidate = nil
+        frontier.each do |sid|
+          state = by_id.fetch(sid)
+          invs = invariant_map(value(state, :invariants), model)
+          inv = model.invariants.find { |item| invs[item.id.to_s] == false }
+          if inv
+            path = path_for.call(sid)
+            invariant_candidate = [path.map { |edge| value(edge, :label_id) }, 0, inv.id,
+              Core::Violation.new(kind: :invariant, property_id: inv.id, property_name: inv.name,
+                state: value(state, :values), path: path, value: false)]
+            break
           end
         end
-        outgoing = edges.select { |edge| value(edge, :src) == sid }.sort_by { |edge| value(edge, :label_id) }
-        outgoing.each do |edge|
-          vals = rule_map(value(edge, :step_rule_values), edge, model)
-          action = model.actions.find { |a| a.name == value(edge, :action_name) }
-          model.step_rules.select { |r| r.action_id == action&.id }.each do |rule|
-            if vals[rule.id.to_s] == false
-              path = paths.fetch(sid) + [edge]
-              return Core::Violation.new(kind: :step_rule, property_id: rule.id, property_name: rule.name,
-                                         edge: edge, state: by_id.fetch(value(edge, :dst)).then { |s| value(s, :values) },
-                                         path: path, value: false)
-            end
+
+        step_candidate = nil
+        previous.each do |sid|
+          Array(outgoing[sid]).each do |edge|
+            action = model.actions.find { |item| item.name == value(edge, :action_name) }
+            vals = rule_map(value(edge, :step_rule_values), edge, model)
+            rule = model.step_rules.find { |item| item.action_id == action&.id && vals[item.id.to_s] == false }
+            next unless rule
+            path = path_for.call(sid)
+            edge_path = path + [edge]
+            step_candidate = [edge_path.map { |item| value(item, :label_id) }, 1, rule.id,
+              Core::Violation.new(kind: :step_rule, property_id: rule.id, property_name: rule.name,
+                edge: edge, state: by_id.fetch(value(edge, :dst)).then { |s| value(s, :values) },
+                path: edge_path, value: false)]
+            break
           end
-          dst = value(edge, :dst)
-          next if visited.include?(dst)
-          visited.add(dst)
-          paths[dst] = paths.fetch(sid) + [edge]
-          queue << dst
+          break if step_candidate
         end
+
+        candidates = [invariant_candidate, step_candidate].compact
+        return candidates.min_by { |labels, kind_rank, property_id, _| [labels, kind_rank, property_id] }.last unless candidates.empty?
+
+        next_frontier = []
+        frontier.each do |sid|
+          Array(outgoing[sid]).each do |edge|
+            dst = value(edge, :dst)
+            next if parents.key?(dst)
+            parents[dst] = [sid, edge]
+            next_frontier << dst
+          end
+        end
+        previous, frontier = frontier, next_frontier
       end
       nil
     end
@@ -453,6 +501,7 @@ module TlaRb
     def write_trace(out_dir, model, plan, violation, replay, graph)
       return unless violation
       by_id = Array(value(graph, :states)).to_h { |s| [value(s, :id), value(s, :values)] }
+      initial_state = value(graph, :initial_state) || model.initial_state
       source_ref = Pathname.new(model.source_path).relative_path_from(Pathname.new(File.dirname(model.config_path))).to_s
       steps = Array(value(violation, :path)).each_with_index.map do |edge, i|
         label = model.labels.fetch(value(edge, :label_id) - 1)
@@ -471,7 +520,7 @@ module TlaRb
         schema_version: 3, engine: plan.engine,
         input: { source: source_ref, config_sha256: Digest::SHA256.file(model.config_path).hexdigest,
                  source_sha256: model.source_sha256 },
-        initial_state: model.initial_state, steps: steps,
+        initial_state: initial_state, steps: steps,
         violation: { kind: value(violation, :kind).to_s, property_id: value(violation, :property_id),
                      property_name: value(violation, :property_name), value: false,
                      span: span && { path: source_ref, line: span.line, column: span.column } },

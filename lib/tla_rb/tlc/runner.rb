@@ -111,7 +111,7 @@ module TlaRb
           TlaRb::Core::EdgeRecord.new(src: state_id.fetch(src_key), label_id: edge.label_id, action_name: edge.action_name,
                                       args: edge.args, dst: state_id.fetch(dst_key), step_rule_values: edge.step_rule_values)
         end
-        initial = model.initial_state
+        initial = dump.initial_state
         violations = []
         states.each do |state|
           state.invariants.each_with_index do |ok, index|
