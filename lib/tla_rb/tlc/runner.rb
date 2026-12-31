@@ -123,8 +123,8 @@ module TlaRb
         end
         edges.each do |edge|
           edge.step_rule_values.each_with_index do |ok, index|
-            next if ok
-            rule = model.step_rules.select { |r| r.action_id == model.labels.find { |l| l.id == edge.label_id }.action_id }[index]
+            next unless ok == false
+            rule = model.step_rules[index]
             next unless rule
             violations << TlaRb::Core::Violation.new(kind: :step_rule, property_id: rule.id, property_name: rule.name,
                                                      state: state_values.fetch(edge.dst), edge: edge, path: [], value: false)

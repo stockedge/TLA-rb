@@ -130,7 +130,7 @@ class TlaRbCliTest < Minitest::Test
       ruby_runner_factory: ->(_model) { Object.new.tap { |runner| runner.define_singleton_method(:explore) { |limits:, timeout:| graph } } })
     code = cli.run(['check', File.join(@tmp, 'stock.tla.json'), '--engine', 'ruby', '--out', File.join(@tmp, 'missing-initial'), '--format', 'json'])
     result = JSON.parse(stdout.string)
-    assert_equal 5, code
+    assert_equal 5, code, stdout.string
     assert_equal 'mismatch', result.fetch('status')
     assert_includes result.fetch('diagnostics').map { |item| item.fetch('code') }, 'initial_state_mismatch'
     assert_nil result.dig('witness', 'shortest')
@@ -155,5 +155,39 @@ class TlaRbCliTest < Minitest::Test
     assert_equal 'mismatched', result.fetch('comparison')
     assert_equal 'mismatch', result.fetch('status')
     assert_includes result.fetch('diagnostics').map { |item| item.fetch('code') }, 'initial_state_mismatch'
+  end
+
+  def test_non_applicable_step_rule_value_is_rejected
+    source_path = File.join(@tmp, 'multi.rb')
+    config_path = File.join(@tmp, 'multi.json')
+    File.write(source_path, <<~RUBY)
+      class Multi
+        def initialize; @left = 1; end
+        def take(n); @left = @left - n; end
+        def noop; @left = @left; end
+        def safe?; @left >= 0; end
+        def allowed_take?(n); true; end
+        def allowed_noop?; true; end
+      end
+    RUBY
+    File.write(config_path, JSON.generate(version: 1, source: 'multi.rb', class: 'Multi',
+      state: { '@left' => [0, 1] }, actions: { take: { n: [1] }, noop: {} }, invariants: ['safe?'],
+      step_rules: [{ method: 'allowed_take?', action: 'take', before: [] },
+                   { method: 'allowed_noop?', action: 'noop', before: [] }]))
+    graph = Graph.new(states: [
+      { id: 0, values: { '@left' => 1 }, invariants: { 'safe?' => true } },
+      { id: 1, values: { '@left' => 0 }, invariants: { 'safe?' => true } }
+    ], edges: [{ src: 0, dst: 1, label_id: 1, action_name: 'take', args: [1], step_rule_values: [true, true] }],
+      violations: [], complete: true, counts: { states: 2, edges: 1 }, initial_state: { '@left' => 1 })
+    stdout = StringIO.new
+    runner = Object.new
+    runner.define_singleton_method(:backend_info) { { backend: 'tlc', executable: 'java', java_required: true } }
+    runner.define_singleton_method(:run) { |model:, work_dir:, timeout:, limits:| graph }
+    cli = TlaRb::Cli.new(stdout: stdout, stderr: StringIO.new, tlc_runner_factory: -> { runner })
+    code = cli.run(['check', config_path, '--engine', 'tlc', '--out', File.join(@tmp, 'bad-rule-vector'), '--format', 'json'])
+    result = JSON.parse(stdout.string)
+    assert_equal 5, code, stdout.string
+    assert_equal 'mismatch', result.fetch('status')
+    assert_includes result.fetch('diagnostics').map { |item| item.fetch('code') }, 'step_rule_observation_mismatch'
   end
 end

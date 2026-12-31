@@ -329,7 +329,6 @@ module TlaRb
 
     def rule_map(properties, edge, model)
       if properties.is_a?(Array)
-        action = model.actions.find { |a| a.name == value(edge, :action_name) }
         model.step_rules.each_with_index.to_h do |rule, i|
           encoded = properties[i]
           decoded = case encoded
@@ -339,7 +338,9 @@ module TlaRb
                     when 3 then :boundary
                     else encoded
                     end
-          [rule.id.to_s, rule.action_id == action&.id ? decoded : nil]
+          # Keep decoded values for non-applicable rules too: a nonzero value
+          # there is malformed engine evidence and must fail the contract check.
+          [rule.id.to_s, decoded]
         end
       else
         raw = property_map(properties)

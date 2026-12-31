@@ -171,10 +171,11 @@ module TlaRb
       end
 
       def rules_for(label, after_env)
-        applicable = @model.step_rules.select { |rule| rule.action_id == label.action_id }
-        return ['<<>>', []] if applicable.empty?
+        rules = @model.step_rules
+        return ['<<>>', []] if rules.empty?
         bad = []
-        values = applicable.map do |rule|
+        values = rules.map do |rule|
+          next '0' unless rule.action_id == label.action_id
           env = after_env.dup
           rule.parameters.first(rule.before_ids.length).zip(rule.before_ids).each do |parameter, field_id|
             env[parameter.name] = var(field_id)

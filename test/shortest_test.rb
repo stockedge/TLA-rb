@@ -117,19 +117,41 @@ class ShortestTest < Minitest::Test
     end
   end
 
-  def test_same_depth_step_rule_violation_precedes_later_label_invariant_violation
+  def test_same_depth_parameter_label_step_rule_violation_precedes_later_invariant_violation
     source = <<~RUBY
       class MixedTie
+        def initialize; @x = 0; end
+        def choose(n); @x = n; end
+        def safe?; @x < 2; end
+        def allowed?(n); n == 2; end
+      end
+    RUBY
+    config = model('MixedTie', source, state: { '@x' => [0, 1, 2] },
+                   actions: { choose: { n: [1, 2] } }, invariants: ['safe?'],
+                   step_rules: [{ method: 'allowed?', action: 'choose', before: [] }])
+    ENGINES.each do |engine|
+      result = check(config, engine)
+      assert_violation(result, engine, 1)
+      assert_equal 'step_rule', result.dig('witness', 'property_kind'), engine
+      assert_equal ['choose(1)'], trace_labels(result), engine
+    end
+  end
+
+  def test_same_depth_action_label_step_rule_violation_precedes_later_invariant_violation
+    source = <<~RUBY
+      class MixedActionTie
         def initialize; @x = 0; end
         def alpha; @x = 1; end
         def beta; @x = 2; end
         def safe?; @x < 2; end
-        def allowed?; false; end
+        def alpha_allowed?; false; end
+        def beta_allowed?; true; end
       end
     RUBY
-    config = model('MixedTie', source, state: { '@x' => [0, 1, 2] },
+    config = model('MixedActionTie', source, state: { '@x' => [0, 1, 2] },
                    actions: { beta: {}, alpha: {} }, invariants: ['safe?'],
-                   step_rules: [{ method: 'allowed?', action: 'alpha', before: [] }])
+                   step_rules: [{ method: 'alpha_allowed?', action: 'alpha', before: [] },
+                                { method: 'beta_allowed?', action: 'beta', before: [] }])
     ENGINES.each do |engine|
       result = check(config, engine)
       assert_violation(result, engine, 1)
