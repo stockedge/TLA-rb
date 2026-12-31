@@ -132,7 +132,9 @@ module TlaRb
         observation_diagnostics << { code: 'initial_state_mismatch', message: 'Ruby and TLC graphs have different observed initial states',
                                      path: nil, line: nil, column: nil }
       end
-      comparison = 'mismatched' if plan.engine == 'dual' && !observation_diagnostics.empty?
+      if plan.engine == 'dual' && graphs.values.all? { |result| value(result, :complete) == true } && !observation_diagnostics.empty?
+        comparison = 'mismatched'
+      end
       witness_graph = [ruby_graph, tlc_graph].compact.find { |g| !Array(value(g, :violations)).empty? }
       selected_violation = select_violation(witness_graph, model) if witness_graph
       if selected_violation && runners[:ruby]

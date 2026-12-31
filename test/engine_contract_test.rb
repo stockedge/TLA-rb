@@ -27,7 +27,9 @@ class EngineContractTest < Minitest::Test
   def test_e07_dual_deadline_keeps_completed_ruby_and_marks_comparison_incomplete
     now = [0.0]
     calls = { ruby: 0, tlc_factory: 0, tlc_run: 0 }
-    ruby_graph = graph(complete: true)
+    initial_state = { '@left' => 2 }
+    initial_record = TlaRb::Core::StateRecord.new(id: 0, values: initial_state, invariants: { 'nonnegative?' => true })
+    ruby_graph = graph(complete: true, states: [initial_record], initial_state: initial_state)
     cli, stdout, = new_cli(
       clock: -> { now.first },
       ruby_runner_factory: ->(_model) {
@@ -207,8 +209,8 @@ class EngineContractTest < Minitest::Test
     ['check', config, '--engine', engine, '--out', File.join(@tmp, "out-#{engine}-#{rand(1_000_000)}"), '--format', 'json', *options]
   end
 
-  def graph(complete:, diagnostics: [], states: [], edges: [], violations: [], counts: { states: 3, edges: 6, tlc_raw: nil }, started: true)
-    TlaRb::Tlc::Runner::RunResult.new(graph: TlaRb::Core::Graph.new(states: states, edges: edges, violations: violations, complete: complete, counts: counts),
+  def graph(complete:, diagnostics: [], states: [], edges: [], violations: [], counts: { states: 3, edges: 6, tlc_raw: nil }, started: true, initial_state: nil)
+    TlaRb::Tlc::Runner::RunResult.new(graph: TlaRb::Core::Graph.new(states: states, edges: edges, violations: violations, complete: complete, counts: counts, initial_state: initial_state),
                                       started: started, complete: complete, version: 'test', diagnostics: diagnostics,
                                       stdout: '', stderr: '', counts: counts)
   end
