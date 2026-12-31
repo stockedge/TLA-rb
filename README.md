@@ -1,4 +1,4 @@
-# tla-rb
+# TLA-rb
 
 First public gem version: **0.1.0**. The result JSON schema version and design-spec version are tracked independently.
 
