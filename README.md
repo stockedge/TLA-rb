@@ -4,6 +4,16 @@ First public gem version: **0.1.0**. The result JSON schema version and design-s
 
 `tla-rb` checks small finite state machines written as a restricted subset of Ruby. The `ruby` engine executes the target Ruby in a child process; `tlc` translates the model and runs either the Java TLC jar or the native sTLA+ executable; `dual` runs both engines and compares their complete state graphs.
 
+## For AI coding agents
+
+Paste this prompt into your coding agent from the Ruby project you want to check:
+
+```text
+Read https://raw.githubusercontent.com/stockedge/TLA-rb/main/llms.txt and use TLA-rb to check the Ruby code in this project. Report the properties, states and inputs checked. Show how to reproduce any violation step by step. Ask before changing code or the scope of the check.
+```
+
+See the local [AI assistant instructions](llms.txt) for the full workflow.
+
 ## Requirements
 
 - MRI Ruby 3.4.x

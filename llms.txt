@@ -1,0 +1,65 @@
+# Instructions for AI assistants using TLA-rb
+
+## Purpose and safety
+
+Use TLA-rb to check a finite state model of a Ruby class. Treat the target application as read-only: do not edit, instrument, or refactor its files while checking it. Only inspect or execute source code the user has identified and that is trusted in the current task. If the code is untrusted, do not run it; ask the user for a safe copy or permission to inspect it another way.
+
+Preserve the user's stated state and input ranges exactly. Do not narrow, broaden, or otherwise change model scope to obtain a passing result. Report when the requested model cannot be represented by TLA-rb's supported subset instead of approximating it. Ask before changing application code, model ranges, or properties.
+
+## Install and run
+
+Use MRI Ruby 3.4.x. Do not assume the gem is published on RubyGems. Clone this repository and install its locked dependencies with Bundler:
+
+```sh
+git clone https://github.com/stockedge/TLA-rb.git
+cd TLA-rb
+bundle install
+```
+
+For an application outside the repository, create a unique temporary work directory for the JSON config and all TLA-rb output. Point `source` in the JSON config to the absolute path of the existing Ruby source file. Keep the config, a new unique `--out` directory, and generated artifacts in that temporary directory; do not write into the target application. A config example:
+
+```json
+{
+  "version": 1,
+  "source": "/absolute/path/to/application/model.rb",
+  "class": "Model",
+  "state": {"@count": [0, 1, 2]},
+  "actions": {"increment": {}},
+  "invariants": ["valid?"]
+}
+```
+
+Use the exact finite ranges requested by the user and properties justified by the target behavior. If bounds or properties were not specified, propose them to the user and explain why before checking. First inspect the target and explain assumptions, then write the temporary config. Check prerequisites with `bundle exec ruby exe/tla-rb doctor --format json`.
+
+The `ruby` engine executes the target class in a child process. The `tlc` engine translates the model and uses either Java 21 plus a local `tla2tools.jar` (`TLA_RB_TLC_JAR`) or a native sTLA+ executable (`TLA_RB_STLA_BIN`, absolute path). An explicit sTLA+ path selects it without Java or a jar. The `dual` engine runs both and compares complete graphs. Do not silently change engines if a selected backend is missing or fails.
+
+```sh
+bundle exec ruby exe/tla-rb check /tmp/tla-rb-check/model.json --engine ruby --out /tmp/tla-rb-check/ruby
+bundle exec ruby exe/tla-rb check /tmp/tla-rb-check/model.json --engine dual --out /tmp/tla-rb-check/dual --format json
+```
+
+Use the included Stock examples as a sanity check: `examples/stock-fixed.tla.json` is expected to pass and `examples/stock.tla.json` is intentionally faulty. The latter demonstrates violation traces and replay:
+
+```sh
+bundle exec ruby exe/tla-rb check examples/stock-fixed.tla.json --engine ruby --out /tmp/tla-rb-check/stock-pass
+bundle exec ruby exe/tla-rb check examples/stock.tla.json --engine dual --out /tmp/tla-rb-check/stock-violation --format json
+bundle exec ruby exe/tla-rb replay /tmp/tla-rb-check/stock-violation/trace.json --config examples/stock.tla.json
+```
+
+## Supported Ruby subset
+
+The model describes one top-level class without inheritance or executable top-level statements. `initialize` takes no arguments and assigns each declared instance variable once to a Boolean or bounded integer literal. Actions take required positional parameters and may assign instance variables inside `if` / `else` branches. Supported expressions include Boolean and integer literals, local and instance-variable references, integer `+` and `-`, equality and integer ordering, `!`, `&&`, and `||` with short-circuit behavior. Invariants are no-argument pure Boolean methods. A step rule is attached to one action and checks selected pre-state values plus that action's arguments while observing the post-state. Integer values and intermediate arithmetic must stay within `-1_000_000..1_000_000`. State and input domains are finite arrays of one type. See `docs/supported-subset.md` for details.
+
+Every action/input tuple is a transition label, including no-op transitions. State domains do not clamp or discard out-of-domain transitions. Do not remove labels or unreachable values to make a result pass.
+
+## Interpret results and counterexamples
+
+Exit codes are: `0` pass, `1` verified violation, `2` invalid config, `3` unsupported source, `4` unknown or incomplete exploration, `5` engine mismatch, and `6` execution error. Only a complete pass is a successful check. For `dual`, `comparison: matched` means both complete graphs agree; `incomplete` means at least one side did not finish; `mismatched` means the graphs or observations differ. Read `engines` to see which backend ran and whether it completed.
+
+On a violation, inspect `result.json` and `trace.json`. The witness lists the property, operation labels, states, step count, and whether shortestness was established. Interpret `shortest: true` only when reported; `null` means the checker did not establish it. Report the states and each action with its arguments in order. A TLC-only witness is a model counterexample; do not claim Ruby replay confirmed it. Replay is a separate check against the target implementation and only counts as confirmed when the result says so:
+
+```sh
+bundle exec ruby exe/tla-rb replay /tmp/tla-rb-check/dual/trace.json --config /tmp/tla-rb-check/model.json
+```
+
+Explain invalid, unsupported, unknown, and mismatch results as limits or discrepancies; do not present them as passes. Preserve the output artifacts for review. Do not edit the application or reduce the finite scope unless the user explicitly asks for a change.
