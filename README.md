@@ -16,8 +16,8 @@ See the local [AI assistant instructions](llms.txt) for the full workflow.
 
 ## Requirements
 
-- MRI Ruby 3.4.x
-- Prism 1.5 or newer in the 1.x series
+- MRI Ruby 3.4.x or 4.1.x (CI runs tests on Ruby 4.1.0)
+- Prism 1.5 or newer, before 3.0 (CI checks Prism 2.3.0 with Ruby 4.1)
 - For `tlc` and `dual`, either Java 21 with a local TLA+ `tla2tools.jar`, or a local native sTLA+ executable
 
 The checker does not download either backend. By default, set `TLA_RB_TLC_JAR` to a local jar path. To use native sTLA+, download a release from the [official sTLA+ project](https://github.com/vjeux/stlaplus) and set `TLA_RB_STLA_BIN` to its absolute executable path. An explicit sTLA+ path selects that backend for `tlc` and `dual`; it does not require Java or a TLC jar and will not fall back to TLC if the executable fails. `tla-rb doctor --format json` reports the selected backend, its version and executable, and whether Java is required.

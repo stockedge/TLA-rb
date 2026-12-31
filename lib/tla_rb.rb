@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'rubygems'
-gem 'prism', '~> 1.5'
+gem 'prism', '>= 1.5', '< 3'
 
 require_relative "tla_rb/version"
 

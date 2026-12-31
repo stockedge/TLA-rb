@@ -42,11 +42,15 @@ jobs:
   ruby-and-model-check:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ['3.4', '4.1.0']
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.4'
+          ruby-version: ${{ matrix.ruby-version }}
           bundler-cache: true
       - uses: actions/setup-java@v4
         with:
@@ -67,6 +71,21 @@ jobs:
             --output "$jar"
           echo "$TLA_RB_TLC_JAR_SHA256  $jar" | sha256sum --check
           echo "TLA_RB_TLC_JAR=$jar" >> "$GITHUB_ENV"
+
+      - name: Confirm requested Ruby version
+        env:
+          EXPECTED_RUBY_VERSION: ${{ matrix.ruby-version }}
+        shell: bash
+        run: |
+          ruby -e '
+            expected = ENV.fetch("EXPECTED_RUBY_VERSION")
+            valid = expected == "3.4" ? RUBY_VERSION.start_with?("3.4.") : RUBY_VERSION == expected
+            abort "expected #{expected}, got #{RUBY_VERSION}" unless valid
+          '
+
+      - name: Confirm Prism 2.3.0 on Ruby 4.1
+        if: matrix.ruby-version == '4.1.0'
+        run: bundle exec ruby -e 'require "prism"; abort "expected Prism 2.3.0, got #{Prism::VERSION}" unless Prism::VERSION == "2.3.0"'
 
       - name: Run tests, including 100 generated Ruby/TLC models
         run: bundle exec rake test

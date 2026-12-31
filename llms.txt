@@ -8,7 +8,7 @@ Preserve the user's stated state and input ranges exactly. Do not narrow, broade
 
 ## Install and run
 
-Use MRI Ruby 3.4.x. Do not assume the gem is published on RubyGems. Clone this repository and install its locked dependencies with Bundler:
+Use MRI Ruby 3.4.x or 4.1.x (Ruby 4.1.0 and Prism 2.3.0 are covered by CI). Prism 2.x is supported; Ruby 4.1 includes Prism 2.3.0. Do not assume the gem is published on RubyGems. Clone this repository and install its locked dependencies with Bundler:
 
 ```sh
 git clone https://github.com/stockedge/TLA-rb.git

@@ -9,8 +9,8 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "docs/*.md", "examples/**/*", "schema/*.json"]
   spec.bindir = "exe"
   spec.executables = ["tla-rb"]
-  spec.required_ruby_version = ">= 3.4", "< 3.5"
-  spec.add_dependency "prism", "~> 1.5"
+  spec.required_ruby_version = ">= 3.4"
+  spec.add_dependency "prism", ">= 1.5", "< 3"
   spec.add_development_dependency "minitest", ">= 5.20"
   spec.add_development_dependency "rake", ">= 13.0"
 end
